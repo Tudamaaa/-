@@ -3,13 +3,24 @@
 
     <div class="container">
       <div class="hero-card-slot" ref="slotRef">
-      <div class="hero-content" ref="cardRef">
+      <div
+        class="hero-content"
+        ref="cardRef"
+        @pointermove="onCardPointerMove"
+        @pointerleave="onCardPointerLeave"
+      >
         <div class="hero-text">
           <h1 class="hero-title fade-in-up">
             <span class="hello-line">HELLO, I'M</span>
             <span class="calligraphy-line">
               <!-- 轨迹取自 public/assets/余.svg（书法笔画折线，JS 驱动描边绘制） -->
               <svg ref="yuSvg" class="yu animated-svg" viewBox="0 0 121 110">
+                <defs>
+                  <linearGradient id="yuGrad" gradientUnits="userSpaceOnUse" x1="60" y1="10" x2="470" y2="520">
+                    <stop offset="0" class="yu-stop-a" />
+                    <stop offset="1" class="yu-stop-b" />
+                  </linearGradient>
+                </defs>
                 <g transform="scale(0.171,0.171) translate(63,63)">
                   <path d="M 292.5 12.2 L 288.45 5.1 L 281.35 1.55 L 278.4 0.5 L 275.85 0 L 269.75 0 L 264.7 1 L 254 5.6 L 244.35 12.7 L 240.3 16.75 L 239.3 24.9 L 237.75 31 L 236.75 33 L 234.2 41.05 L 221.5 63.9 L 221 65.4 L 220 66.95 L 216.45 70.5 L 215.4 72 L 215.4 74.05 L 215.95 76.6 L 213.9 77.6 L 212.45 79.15 L 207.4 86.75 L 205.85 88.25 L 204.35 90.3 L 203.85 93.35 L 202.8 95.9 L 195.7 108.6 L 195.2 111.1 L 192.15 113.65 L 189.6 116.7 L 187.6 120.25 L 180.5 137.55 L 166.75 156.85 L 163.2 162.9 L 162.7 165.35 L 159.65 171.95 L 147.45 187.2 L 145.05 191.25 L 144 193.8 L 143.5 196.35 L 141.5 197.35 L 139.95 199.4 L 138.95 201.4 L 136.9 208 L 135.9 209.55 L 132.85 212.6 L 131.3 214.6 L 127.75 222.25 L 126.75 223.75 L 125.25 225.3 L 123.2 229.85 L 106.95 254.25 L 105.4 258.8 L 97.8 265.4 L 79.1 291.8 L 75.55 294.35 L 73 297.3 L 67.95 307.95 L 63.35 314.55 L 58.3 318.6 L 56.75 320.65 L 52.7 327.75 L 51.2 329.8 L 49.15 331.85 L 46.6 333.35 L 46.1 334.35 L 46.1 338.45 L 45.6 339.45 L 44.6 340.45 L 43.55 342 L 36.45 348.6 L 35.45 350.1 L 34.95 352.15 L 33.9 354.15 L 31.9 355.7 L 24.8 362.8 L 22.75 366.85 L 20.2 367.35 L 17.65 368.4 L 16.15 369.9 L 14.1 371.45 L 8.65 380.6 L 8.1 384.65 L 5.05 396.85 L 2.05 403.45 L 1 406.5 L 0 414.1 L 0.5 417.65 L 1.5 421.2 L 3.05 424.75 L 6.6 425.25 L 10.15 425.25 L 13.2 424.25 L 14.6 423.25 L 15.65 422.2 L 19.2 417.65 L 46.6 387.7 L 48.65 382.1 L 54.25 372.95 L 72 352.15 L 72 349.1 L 73 346.55 L 75.05 344.5 L 77.1 343 L 81.05 338.95 L 82.55 336.9 L 83.6 334.35 L 89.7 329.3 L 94.75 323.2 L 116.6 290.8 L 121.65 285.2 L 124.2 280.15 L 139.95 257.3 L 144.5 247.1 L 149 242.05 L 153.05 233.4 L 157.1 228.35 L 160.65 226.3 L 161.7 222.75 L 163.2 219.7 L 171.35 208.5 L 173.35 201.9 L 175.9 199.9 L 179.95 194.3 L 184.05 184.65 L 188.1 179.05 L 190.65 176.55 L 192.15 174 L 198.75 158.35 L 200.8 156.3 L 200.8 154.3 L 200.3 152.75 L 200.3 150.2 L 200.8 149.2 L 201.8 148.7 L 202.8 148.7 L 204.35 149.2 L 204.85 148.2 L 205.85 146.65 L 207.9 145.15 L 208.9 144.15 L 209.45 142.6 L 209.45 141.6 L 208.9 140.05 L 210.45 136.5 L 212.45 133.95 L 221.5 120.75 L 236.25 95.9 L 241.3 89.3 L 252 68.95 L 253 65.9 L 283.85 32.5 L 293 20.3 L 293.5 17.8 L 293.5 15.75 L 292.5 12.2"></path>
                   <path d="M 522.25 147.7 L 518.2 145.65 L 509.05 142.6 L 499.4 142.1 L 487.2 135.5 L 452.8 126.35 L 446.2 123.8 L 435.5 121.3 L 414.7 114.15 L 388.4 108.05 L 371.1 106.55 L 367.55 104 L 365.55 103 L 363.5 103 L 359.95 100.95 L 355.9 99.45 L 340.75 97.9 L 337.2 96.9 L 333.65 94.85 L 328.55 93.85 L 318.9 93.85 L 316.9 92.85 L 314.85 91.3 L 310.8 91.3 L 301.65 94.35 L 297.6 94.85 L 307.75 102.5 L 323 111.65 L 340.25 118.25 L 343.8 121.3 L 351.8 125.85 L 355.9 127.35 L 369.1 130.95 L 373.65 132.95 L 377.2 136.5 L 391.45 143.1 L 406.15 148.7 L 415.7 154.3 L 428.9 159.85 L 436 161.9 L 439.6 164.45 L 456.85 174 L 476.65 182.1 L 479.1 183.65 L 480.6 185.15 L 483.65 189.75 L 484.65 192.25 L 485.2 195.3 L 482.15 196.35 L 478.7 196.35 L 477.15 196.85 L 475.65 197.85 L 475.1 199.4 L 475.1 201.9 L 486.2 205.5 L 506 217.15 L 515.15 223.75 L 517.7 224.25 L 519.2 224.75 L 521.25 227.8 L 521.75 229.85 L 523.25 231.4 L 524.8 231.9 L 526.8 231.9 L 534.45 237.45 L 543.05 241.55 L 547.55 242.55 L 556.7 242.05 L 561.25 240 L 561.75 237.45 L 562.8 234.95 L 566.35 230.85 L 567.35 228.85 L 568.85 226.8 L 568.85 224.25 L 568.35 221.75 L 571.9 198.85 L 574.95 191.75 L 572.45 185.15 L 568.85 179.05 L 554.15 163.45 L 535.95 150.2 L 531.4 150.2 L 522.25 147.7"></path>
@@ -19,6 +30,12 @@
               </svg>
               <!-- 轨迹取自 public/assets/诺.svg -->
               <svg ref="nuoSvg" class="nuo animated-svg" viewBox="0 0 94 110">
+                <defs>
+                  <linearGradient id="nuoGrad" gradientUnits="userSpaceOnUse" x1="20" y1="10" x2="430" y2="520">
+                    <stop offset="0" class="nuo-stop-a" />
+                    <stop offset="1" class="nuo-stop-b" />
+                  </linearGradient>
+                </defs>
                 <g transform="scale(0.171,0.171) translate(63,63)">
                   <path d="M 331.05 4.45 L 326.65 2.6 L 307.05 0 L 300 3 L 291.5 9.65 L 285.95 12.6 L 284.1 12.95 L 282.6 12.95 L 277.45 18.15 L 279.65 17.75 L 281.5 17.05 L 293.7 10.75 L 298.15 8.9 L 302.6 8.15 L 304.8 8.15 L 309.6 9.25 L 312.2 10.4 L 313.7 15.95 L 314.45 21.85 L 313.3 34.35 L 311.45 40.65 L 307.05 49.5 L 305.2 52.1 L 300.75 56.9 L 298.15 67.25 L 292.25 81.7 L 284.45 94.55 L 272.65 110.1 L 260.8 123.8 L 260.05 128.2 L 258.6 132.3 L 256.35 135.6 L 253.75 138.6 L 240.1 149.6 L 248.95 145.15 L 257.45 140.05 L 265.6 134.15 L 273.35 127.5 L 287.45 113.05 L 300 96.4 L 316.3 68.75 L 329.6 38.8 L 336.6 18.15 L 337 14.8 L 336.6 11.85 L 335.9 9.65 L 334.75 7.4 L 331.05 4.45"></path>
                   <path d="M 94.7 11.1 L 89.15 10.4 L 87.3 10.75 L 82.15 10.75 L 74.75 10 L 71.4 10 L 69.95 10.4 L 68.45 11.1 L 66.95 12.25 L 65.85 13.7 L 64.4 18.15 L 66.95 18.9 L 68.45 20.75 L 68.8 19.6 L 68.8 15.2 L 69.2 14.45 L 69.95 13.7 L 72.15 12.25 L 73.25 12.25 L 74.35 11.85 L 77.7 12.95 L 79.55 14.45 L 82.9 17.75 L 85.1 20.75 L 91.4 25.1 L 96.2 30.3 L 99.5 35.45 L 100.65 38.05 L 102.1 46.55 L 102.1 52.45 L 99.15 64.3 L 94.35 76.15 L 84 97.9 L 81.4 107.15 L 87.7 97.9 L 94.7 93.1 L 100.65 87.15 L 109.15 71.35 L 112.1 62.45 L 118.75 34.7 L 114.3 25.1 L 111.35 21.1 L 104.35 14.8 L 99.9 12.6 L 94.7 11.1"></path>
@@ -30,17 +47,17 @@
               </svg>
             </span>
           </h1>
-          <div class="hero-actions fade-in-up" style="animation-delay: 0.4s">
-            <a href="#projects" class="btn" @click.prevent="scrollToSection('#projects')">Show</a>
-            <a href="#contact" class="btn btn-outline" @click.prevent="scrollToSection('#contact')">Contact</a>
-          </div>
+          <p class="hero-welcome fade-in-up" style="animation-delay: 0.4s">
+            <span class="welcome-mark" aria-hidden="true"></span>
+            <span class="welcome-text">Welcome to <span class="welcome-accent">YN’s website</span><span class="welcome-tilde">~</span></span>
+          </p>
           
         </div>
 
         <div class="hero-visual">
           <div class="avatar-wrapper" @dragstart.prevent>
             <canvas ref="waveCanvas" class="wave-canvas"></canvas>
-            <div class="avatar" ref="avatarElement" :class="{ 'is-glass-clear': glassCleared }">
+            <div class="avatar" ref="avatarElement" :class="{ 'is-glass-blurred': glassBlurred }">
               <img src="@/assets/images/user.webp" alt="个人头像" fetchpriority="high" draggable="false" />
               <!-- 头像玻璃遮罩：仅由「吸附入座」状态转换驱动——左缘吸附覆上，右缘吸附溶解 -->
               <span class="avatar-glass" aria-hidden="true"></span>
@@ -231,6 +248,22 @@ function calligraphyLoop() {
 //          p=1 时整层隐藏（卡片滚出视野前完全消失）
 const cardRef = ref(null)
 const slotRef = ref(null)
+
+// 液态玻璃卡片：指针位置写入 CSS 变量，驱动 ::before 的镜面高光跟随
+function onCardPointerMove(e) {
+  const el = e.currentTarget
+  if (!el || el.classList.contains('is-shard')) return
+  const r = el.getBoundingClientRect()
+  if (!r.width || !r.height) return
+  el.style.setProperty('--lg-x', `${((e.clientX - r.left) / r.width) * 100}%`)
+  el.style.setProperty('--lg-y', `${((e.clientY - r.top) / r.height) * 100}%`)
+}
+function onCardPointerLeave(e) {
+  const el = e.currentTarget
+  if (!el) return
+  el.style.removeProperty('--lg-x')
+  el.style.removeProperty('--lg-y')
+}
 const ghostRef = ref(null)
 const shatterRef = ref(null)
 
@@ -555,7 +588,7 @@ const toggleAudio = async () => {
 // 拖拽时 x 跟随指针并即时映射音量 vol = 1 - |x|/xMax（居中最响，向两缘递减）；
 // 松手超过阈值锁定到边缘并暂停，松手中途则带惯性来回摆动；
 // 从边缘拖回中间自动恢复播放。播放/暂停全部由拖拽物理承担，无轻点开关。
-// 初始为暂停：胶囊加载后由弹簧从圆心滑入左槽落座（此时遮罩在）。
+// 初始为暂停：胶囊加载后由弹簧从圆心滑入左槽落座（此时头像清晰无遮罩）
 const swingHost = ref(null)
 const capsuleRef = ref(null)
 const lineLRef = ref(null)
@@ -564,12 +597,12 @@ const dockLRef = ref(null)
 const dockRRef = ref(null)
 const swingDragging = ref(false)
 const swingLatched = ref(-1) // -1=锁在左缘 0=未锁 1=锁在右缘；初始暂停 → 落座左缘
-const glassCleared = ref(false) // 头像玻璃遮罩是否已溶解；仅左右吸附入座时翻转
+const glassBlurred = ref(false) // 头像玻璃模糊遮罩是否覆上；仅左右吸附入座时翻转
 const volumePct = ref(100)
 
 watch(swingLatched, (v) => {
-  if (v === 1) glassCleared.value = true
-  else if (v === -1) glassCleared.value = false
+  if (v === 1) glassBlurred.value = true
+  else if (v === -1) glassBlurred.value = false
 })
 
 const SWING = {
@@ -1011,19 +1044,6 @@ onBeforeUnmount(() => {
   }
 })
 
-const scrollToSection = (sectionId) => {
-  if (window.location.pathname !== '/') {
-    window.location.href = `/#${sectionId.substring(1)}`
-  } else {
-    const element = document.querySelector(sectionId)
-    if (element) {
-      element.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start'
-      })
-    }
-  }
-}
 </script>
 
 <style scoped>
@@ -1106,8 +1126,8 @@ const scrollToSection = (sectionId) => {
   animation-delay: 0.1s;
 }
 
-/* 按钮动画 */
-.hero-actions.fade-in-up {
+/* 欢迎语动画 */
+.hero-welcome.fade-in-up {
   animation-delay: 0.5s;
 }
 
@@ -1125,54 +1145,169 @@ const scrollToSection = (sectionId) => {
 
 /* 确保动画只在首次加载时触发 */
 .hero-title,
-.hero-actions,
+.hero-welcome,
 .hero-stats {
   opacity: 0; /* 初始状态隐藏 */
 }
 
 .hero-content {
+  --lg-x: 26%;
+  --lg-y: 14%;
+
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4rem;
   align-items: center;
   position: relative;
   z-index: 2;
+  isolation: isolate;
   overflow: visible;
 
   /* 紧凑上限：卡片贴住内容，宽屏不再拉满，窄屏仍随视口铺开 */
   max-width: 860px;
   margin-inline: auto;
 
-  /* 液态玻璃框：磨砂底 + 半透明渐变 + 光泽高光边 + 悬浮投影 */
+  /* Liquid Glass 主玻璃板：透光冷白渐变 + 真实折射边缘 + 背景模糊 + 动态高光 */
   padding: 3rem 3.5rem;
   border-radius: 36px;
+  background:
+    radial-gradient(130% 120% at 12% 6%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 36%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.26) 0%,
+      rgba(255, 255, 255, 0.07) 46%,
+      rgba(255, 255, 255, 0.16) 100%
+    );
+  /* 先写纯模糊的降级声明，再叠加 SVG 位移折射；不支持 url() 滤镜的浏览器自动保留上一行 */
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  backdrop-filter: blur(18px) saturate(190%);
+  backdrop-filter: blur(16px) saturate(190%) url(#lg-refract-hero);
+  border: 1px solid rgba(255, 255, 255, 0.52);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.85),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.24),
+    inset 0 0 28px rgba(255, 255, 255, 0.1),
+    0 30px 80px -18px rgba(31, 45, 61, 0.32),
+    0 8px 24px rgba(31, 45, 61, 0.1);
+  transition:
+    box-shadow 0.55s ease,
+    border-color 0.4s ease;
+}
+
+/* 动态镜面高光：跟随指针的柔光聚斑 + 左上常驻环境反光 */
+.hero-content::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(380px circle at var(--lg-x) var(--lg-y), rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.14) 32%, rgba(255, 255, 255, 0) 64%),
+    radial-gradient(150% 100% at 16% -8%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 56%);
+  opacity: 0.92;
+  transition: opacity 0.45s ease;
+}
+
+/* 玻璃切边高光：1px 渐变亮环（遮罩挖空中间，只留边缘） */
+.hero-content::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.16) 0%,
-    rgba(255, 255, 255, 0.05) 45%,
-    rgba(255, 255, 255, 0.11) 100%
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.3) 26%,
+    rgba(255, 255, 255, 0) 48%,
+    rgba(255, 255, 255, 0.16) 68%,
+    rgba(255, 255, 255, 0.6) 100%
   );
-  backdrop-filter: blur(8px) saturate(1.5);
-  -webkit-backdrop-filter: blur(8px) saturate(1.5);
-  border: 1px solid rgba(255, 255, 255, 0.38);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
-    0 24px 70px rgba(31, 45, 61, 0.18);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0.88;
+  transition: opacity 0.45s ease;
+}
+
+.hero-text,
+.hero-visual {
+  position: relative;
+  z-index: 1;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .hero-content:not(.is-shard):hover {
+    border-color: rgba(255, 255, 255, 0.72);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.92),
+      inset 0 -1px 1px rgba(255, 255, 255, 0.3),
+      inset 0 0 32px rgba(255, 255, 255, 0.12),
+      0 38px 96px -20px rgba(31, 45, 61, 0.38),
+      0 12px 28px rgba(31, 45, 61, 0.12);
+  }
+  .hero-content:not(.is-shard):hover::before {
+    opacity: 1;
+  }
 }
 
 .dark .hero-content {
+  background:
+    radial-gradient(130% 120% at 14% 6%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 38%, rgba(255, 255, 255, 0) 64%),
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.13) 0%,
+      rgba(255, 255, 255, 0.03) 46%,
+      rgba(167, 139, 250, 0.09) 100%
+    );
+  border-color: rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 30px rgba(167, 139, 250, 0.09),
+    0 32px 84px -18px rgba(0, 0, 0, 0.68),
+    0 10px 26px rgba(0, 0, 0, 0.36);
+}
+
+.dark .hero-content::before {
+  background:
+    radial-gradient(380px circle at var(--lg-x) var(--lg-y), rgba(196, 181, 253, 0.34), rgba(255, 255, 255, 0.08) 32%, rgba(255, 255, 255, 0) 64%),
+    radial-gradient(150% 100% at 16% -8%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 56%);
+}
+
+.dark .hero-content::after {
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.08) 0%,
-    rgba(255, 255, 255, 0.02) 45%,
-    rgba(255, 255, 255, 0.05) 100%
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.2) 26%,
+    rgba(255, 255, 255, 0) 48%,
+    rgba(196, 181, 253, 0.16) 68%,
+    rgba(196, 181, 253, 0.46) 100%
   );
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-    0 24px 70px rgba(0, 0, 0, 0.45);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .dark .hero-content:not(.is-shard):hover {
+    border-color: rgba(255, 255, 255, 0.36);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+      inset 0 0 34px rgba(167, 139, 250, 0.14),
+      0 40px 100px -20px rgba(0, 0, 0, 0.74),
+      0 12px 30px rgba(0, 0, 0, 0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-content,
+  .hero-content::before,
+  .hero-content::after {
+    transition: none;
+  }
 }
 
 .hero-title {
@@ -1192,7 +1327,19 @@ const scrollToSection = (sectionId) => {
   font-weight: 600;
   letter-spacing: 0.42em;
   text-indent: 0.42em;
-  color: var(--text-secondary);
+  background: linear-gradient(90deg, #2f3f4c 0%, #5a6f82 55%, #7d6ac4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.dark .hello-line {
+  background: linear-gradient(90deg, #ffffff 0%, #dcdfff 55%, #c4b8ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
 }
 
 .calligraphy-line {
@@ -1201,20 +1348,112 @@ const scrollToSection = (sectionId) => {
   gap: 14px;
 }
 
-.hero-actions {
+/* 欢迎语：衬线编辑排版 + 极细引导线；
+   纸面墨色衬线取 Anthropic 的沉静编辑感，克制字距与缓慢流光取 Apple 的精度 */
+.hero-welcome {
   display: flex;
-  gap: 1rem;
-  margin-bottom: 2.6rem;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem;
+  margin: 0.15rem 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.06rem, 1.5vw, 1.32rem);
+  line-height: 1.5;
+  letter-spacing: 0.01em;
 }
 
-/* Hero 按钮去阴影（覆盖全局 .btn 的柔光投影） */
-.hero-actions .btn {
-  box-shadow: none;
+.welcome-mark {
+  flex: none;
+  width: 2.2rem;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(35, 48, 60, 0), rgba(35, 48, 60, 0.4));
 }
 
-.hero-actions .btn:hover {
-  box-shadow: none;
+/* 直接裁剪背景作字色：取湖畔晨曦（粉云 → 天蓝 → 湖水 → 暖光）与银河夜空（暖星核 → 淡紫 → 星蓝）的
+   真实场景色，用 background-clip:text 把这一小片「背景」裁进字形里，再缓慢平移让色彩像水光流动 */
+.welcome-text {
+  background-image: linear-gradient(
+    106deg,
+    #a54479 0%,
+    #3c66b8 26%,
+    #0e7f92 50%,
+    #3372b8 72%,
+    #b86a22 100%
+  );
+  background-size: 200% 100%;
+  background-position: 0% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: welcome-sheen 11s ease-in-out infinite alternate;
+}
+
+.welcome-accent {
+  font-weight: 600;
+  font-style: italic;
+  letter-spacing: 0.015em;
+}
+
+/* 波浪号独立裁剪同一套背景色：自带 transform 动画不会切断父级字色裁剪 */
+.welcome-tilde {
+  display: inline-block;
+  margin-left: 0.18em;
+  font-style: normal;
+  font-weight: 700;
+  background-image: linear-gradient(120deg, #b86a22 0%, #a54479 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  transform-origin: center bottom;
+  animation: welcome-tilde 5.2s ease-in-out infinite;
+}
+
+.dark .welcome-mark {
+  background: linear-gradient(90deg, rgba(232, 235, 247, 0), rgba(196, 181, 253, 0.5));
+}
+
+.dark .welcome-text {
+  background-image: linear-gradient(
+    106deg,
+    #ffe4b2 0%,
+    #e0d0ff 28%,
+    #b3ccff 52%,
+    #e8dcff 74%,
+    #fff0cf 100%
+  );
+}
+
+.dark .welcome-tilde {
+  background-image: linear-gradient(120deg, #fff0cf 0%, #ffd79c 100%);
+}
+
+@keyframes welcome-sheen {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes welcome-tilde {
+  0%, 100% {
+    transform: translateY(0) rotate(-5deg);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translateY(-2px) rotate(5deg);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-text,
+  .welcome-tilde {
+    animation: none;
+  }
 }
 
 .hero-stats {
@@ -1334,7 +1573,7 @@ const scrollToSection = (sectionId) => {
   user-select: none;
 }
 
-/* 头像玻璃遮罩：初始（胶囊停靠左缘）覆盖一层透明磨砂玻璃，右缘吸附时溶解移除 */
+/* 头像玻璃遮罩：初始（胶囊停靠左缘）不显示，头像保持清晰；右缘吸附时覆上磨砂玻璃并模糊 */
 .avatar-glass {
   position: absolute;
   inset: 0;
@@ -1351,24 +1590,24 @@ const scrollToSection = (sectionId) => {
       rgba(255, 255, 255, 0.32) 100%),
     radial-gradient(90% 70% at 28% 16%, rgba(255, 255, 255, 0.5), transparent 62%),
     linear-gradient(180deg, rgba(220, 245, 255, 0.16), rgba(200, 230, 255, 0.06));
-  backdrop-filter: blur(5px) saturate(1.12);
-  -webkit-backdrop-filter: blur(5px) saturate(1.12);
+  backdrop-filter: blur(0px) saturate(1);
+  -webkit-backdrop-filter: blur(0px) saturate(1);
   box-shadow:
     inset 0 0 0 1.5px rgba(255, 255, 255, 0.42),
     inset 0 12px 28px rgba(255, 255, 255, 0.2),
     inset 0 -18px 34px rgba(105, 200, 235, 0.12);
-  opacity: 1;
+  opacity: 0;
   transition:
     opacity 0.55s ease,
     backdrop-filter 0.55s ease,
     -webkit-backdrop-filter 0.55s ease;
 }
 
-/* 胶囊吸附到右缘：玻璃遮罩溶解，头像恢复通透；回到左缘重新覆上 */
-.avatar.is-glass-clear .avatar-glass {
-  opacity: 0;
-  backdrop-filter: blur(0px) saturate(1);
-  -webkit-backdrop-filter: blur(0px) saturate(1);
+/* 胶囊吸附到右缘：玻璃遮罩覆上并模糊头像；回到左缘重新恢复清晰 */
+.avatar.is-glass-blurred .avatar-glass {
+  opacity: 1;
+  backdrop-filter: blur(5px) saturate(1.12);
+  -webkit-backdrop-filter: blur(5px) saturate(1.12);
 }
 
 .dark .avatar-glass {
@@ -1848,21 +2087,58 @@ const scrollToSection = (sectionId) => {
 /* 书法笔画轮廓（来自 public/assets/余.svg、诺.svg）：细描边勾轮廓，
    描完后 fill-opacity 由透明渐显为实心（初始透明由 CSS 兜底，JS 逐帧驱动） */
 .animated-svg path {
-  fill: currentColor;
   fill-opacity: 0;
-  stroke: currentColor;
   stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-/* 描边配色取自新 SVG（余 #a097f2 / 诺 #97b9f2） */
-.yu {
-  color: #a097f2;
+/* 渐进配色：浅色用深一档的紫 → 玫紫 / 蓝 → 青蓝，深色用亮紫 → 亮粉 / 浅蓝 → 亮青 */
+.yu path {
+  fill: url(#yuGrad);
+  stroke: url(#yuGrad);
 }
 
-.nuo {
-  color: #97b9f2;
+.nuo path {
+  fill: url(#nuoGrad);
+  stroke: url(#nuoGrad);
+}
+
+.yu-stop-a {
+  stop-color: #6b4fd8;
+}
+
+.yu-stop-b {
+  stop-color: #c95aa8;
+}
+
+.nuo-stop-a {
+  stop-color: #3f7fdc;
+}
+
+.nuo-stop-b {
+  stop-color: #1f9bc8;
+}
+
+.dark .yu-stop-a {
+  stop-color: #e3d4ff;
+}
+
+.dark .yu-stop-b {
+  stop-color: #ffbfe8;
+}
+
+.dark .nuo-stop-a {
+  stop-color: #c2e0ff;
+}
+
+.dark .nuo-stop-b {
+  stop-color: #b6f2ff;
+}
+
+.dark .yu,
+.dark .nuo {
+  filter: drop-shadow(0 2px 10px rgba(10, 8, 38, 0.55));
 }
 
 /* ---------- 卡片碎裂 ---------- */
@@ -1870,20 +2146,25 @@ const scrollToSection = (sectionId) => {
   position: relative;
 }
 
-/* 玻璃底板：只留模糊与投影，碎片分离时整体淡出（碎片自身不再各做一次背景模糊） */
+/* 玻璃底板：与主卡片同步的模糊/折射与投影，碎片分离时整体淡出（碎片自身不再各做一次背景模糊） */
 .hero-card-slot :deep(.card-ghost) {
   position: absolute;
   z-index: 2;
   border-radius: 36px;
-  box-shadow: 0 24px 70px rgba(31, 45, 61, 0.18);
-  backdrop-filter: blur(8px) saturate(1.5);
-  -webkit-backdrop-filter: blur(8px) saturate(1.5);
+  box-shadow:
+    0 30px 80px -18px rgba(31, 45, 61, 0.32),
+    0 8px 24px rgba(31, 45, 61, 0.1);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  backdrop-filter: blur(18px) saturate(190%);
+  backdrop-filter: blur(16px) saturate(190%) url(#lg-refract-hero);
   pointer-events: none;
   visibility: hidden;
 }
 
 .dark .hero-card-slot :deep(.card-ghost) {
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 32px 84px -18px rgba(0, 0, 0, 0.68),
+    0 10px 26px rgba(0, 0, 0, 0.36);
 }
 
 .hero-card-slot :deep(.shatter-layer) {
@@ -1966,6 +2247,8 @@ const scrollToSection = (sectionId) => {
 @media (max-width: 968px) {
   .hero-card-slot :deep(.card-ghost) {
     border-radius: 28px;
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    backdrop-filter: blur(14px) saturate(170%);
   }
 
   .hero-content {
@@ -1974,11 +2257,18 @@ const scrollToSection = (sectionId) => {
     text-align: center;
     padding: 2rem 1.5rem;
     border-radius: 28px;
+    /* 平板/移动端关闭 SVG 折射，退回轻量模糊，避免多实例滤镜拖慢帧率 */
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    backdrop-filter: blur(14px) saturate(170%);
   }
   
   .hero-title {
     font-size: 2.5rem;
     align-items: center;
+  }
+
+  .hero-welcome {
+    justify-content: center;
   }
   
   .avatar {
@@ -2010,11 +2300,15 @@ const scrollToSection = (sectionId) => {
     min-height: 100dvh;
   }
 
-  .hero-actions {
-    flex-direction: column;
-    align-items: center;
+  .hero-welcome {
+    gap: 0.6rem;
+    font-size: 1.02rem;
   }
-  
+
+  .welcome-mark {
+    width: 1.4rem;
+  }
+
   .hero-stats {
     justify-content: center;
   }
@@ -2031,10 +2325,14 @@ const scrollToSection = (sectionId) => {
     gap: 3rem;
     padding: 1.5rem 1rem;
     border-radius: 24px;
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    backdrop-filter: blur(12px) saturate(160%);
   }
 
   .hero-card-slot :deep(.card-ghost) {
     border-radius: 24px;
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    backdrop-filter: blur(12px) saturate(160%);
   }
   
   .hero-stats {
