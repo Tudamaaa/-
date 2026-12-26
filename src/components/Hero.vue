@@ -1,19 +1,14 @@
 <template>
-  <section id="home" class="hero">
+  <section id="home" class="hero" ref="heroRef">
 
     <div class="container">
       <div class="hero-card-slot" ref="slotRef">
-      <div
-        class="hero-content"
-        ref="cardRef"
-        @pointermove="onCardPointerMove"
-        @pointerleave="onCardPointerLeave"
-      >
+      <div class="hero-content" ref="cardRef">
         <div class="hero-text">
           <h1 class="hero-title fade-in-up">
             <span class="hello-line">HELLO, I'M</span>
             <span class="calligraphy-line">
-              <!-- 轨迹取自 public/assets/余.svg（书法笔画折线，JS 驱动描边绘制） -->
+              <!-- 余字书法笔画轮廓（内联路径数据，JS 驱动描边绘制） -->
               <svg ref="yuSvg" class="yu animated-svg" viewBox="0 0 121 110">
                 <defs>
                   <linearGradient id="yuGrad" gradientUnits="userSpaceOnUse" x1="60" y1="10" x2="470" y2="520">
@@ -28,7 +23,7 @@
                   <path d="M 338.7 395.3 L 334.65 394.8 L 338.7 400.9 L 350.3 416.15 L 351.8 419.7 L 356.4 423.75 L 358.4 428.7 L 358.95 440.4 L 352.85 449.55 L 344.3 456.15 L 334.15 461.75 L 324 465.8 L 324 468.35 L 328.55 470.35 L 331.1 470.35 L 332.65 469.85 L 333.65 469.35 L 333.15 470.85 L 333.15 472.4 L 334.15 474.95 L 336.2 477.45 L 338.2 479 L 347.25 484.05 L 349.3 485.6 L 356.4 487.65 L 378.25 495.75 L 393.95 496.25 L 396.5 495.75 L 399.05 494.75 L 402.1 495.25 L 405.65 495.25 L 411.25 493.2 L 421.8 486.6 L 422.3 484.6 L 422.3 483.05 L 421.8 482.05 L 423.35 479 L 423.35 476.95 L 422.8 474.45 L 421.8 471.9 L 418.75 466.8 L 418.25 463.75 L 418.75 460.2 L 418.25 458.2 L 417.25 456.15 L 410.2 448.55 L 408.2 443.95 L 397.55 434.3 L 362 408.5 L 354.85 405.45 L 345.85 398.85 L 338.7 395.3"></path>
                 </g>
               </svg>
-              <!-- 轨迹取自 public/assets/诺.svg -->
+              <!-- 诺字书法笔画轮廓（内联路径数据） -->
               <svg ref="nuoSvg" class="nuo animated-svg" viewBox="0 0 94 110">
                 <defs>
                   <linearGradient id="nuoGrad" gradientUnits="userSpaceOnUse" x1="20" y1="10" x2="430" y2="520">
@@ -161,6 +156,17 @@
       <div class="shatter-layer" ref="shatterRef" aria-hidden="true"></div>
       </div>
     </div>
+    <!-- 开场书法飞行层：余诺从图中位置描边绘制，结束后平滑归位到卡片内 -->
+    <div class="calligraphy-overlay" ref="calliOverlayRef" aria-hidden="true"></div>
+    <!-- 入场动画滚动守卫：透明全屏层，拦下滚轮/触摸/滚动键，动画彻底结束才移除 -->
+    <div
+      v-if="introGuard"
+      class="intro-scroll-guard"
+      aria-hidden="true"
+      @wheel.prevent
+      @touchmove.prevent
+      @contextmenu.prevent
+    ></div>
   </section>
 </template>
 
@@ -173,10 +179,13 @@ const waveCanvas = ref(null)
 const avatarElement = ref(null)
 const yuSvg = ref(null)
 const nuoSvg = ref(null)
+const heroRef = ref(null)
+const calliOverlayRef = ref(null)
+const introGuard = ref(false) // 入场动画期间显示透明滚动守卫
 const isPlaying = ref(false)
 
 // ---------- 余诺书法描边动画 ----------
-// 轨迹来自 public/assets/余.svg、诺.svg（笔画轮廓闭合环）：两个字同时开始绘制；
+// 书法笔画轮廓（内联路径数据，笔画轮廓闭合环）：两个字同时开始绘制；
 // 前 70% 进度描边勾勒轮廓，后 30% 进度 fill-opacity 由透明渐显为实心（填充）。
 // 进度目标直接跟随滚动值（窄区间映射），渲染以 ~0.5s 时间常数平滑趋近——
 // 下滚逆向（先褪实心再收笔）、上滚正向（先描边后填充）都是可感知的过渡过程。
@@ -189,6 +198,8 @@ let drawStartT = 0
 let drawRafId = 0
 let displayP = 0
 let lastFrameT = 0
+let introDuration = DRAW_DURATION // 开场绘制时长：有飞入时对齐飞入时长
+let flight = null // 开场书法轨迹飞行状态（见 startCalligraphyFlight）
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3)
@@ -207,15 +218,16 @@ function initCalligraphyStrokes() {
 }
 
 function updateCalligraphy() {
-  // 开场 3D 转场遮罩卸载后页面才真正可见，此刻起笔（保证「同时渲染」被看见；
-  // 无转场路径（移动端等）遮罩从不出现，mounted 后即起笔）
-  if (drawStartT === 0 && !document.querySelector('.cluster-intro')) {
+  // 有飞入时起笔由 startCalligraphyFlight 与碎片飞入同帧对齐；
+  // 无转场路径（移动端等）遮罩从不出现，mounted 后即起笔
+  if (drawStartT === 0 && !flight && !document.querySelector('.cluster-intro')) {
+    introDuration = DRAW_DURATION
     drawStartT = performance.now()
   }
   const introP =
     drawStartT === 0
       ? 0
-      : easeOutCubic(clamp01((performance.now() - drawStartT) / DRAW_DURATION))
+      : easeOutCubic(clamp01((performance.now() - drawStartT) / introDuration))
   const scrollP = 1 - clamp01(window.scrollY / (window.innerHeight * SCROLL_RANGE))
   const target = Math.min(introP, scrollP)
 
@@ -237,33 +249,19 @@ function updateCalligraphy() {
 
 function calligraphyLoop() {
   updateCalligraphy()
+  updateCalligraphyFlight(performance.now())
   drawRafId = requestAnimationFrame(calligraphyLoop)
 }
 // ---------- 书法描边动画结束 ----------
 
 // ---------- 卡片碎裂（滚动驱动，可逆） ----------
 // 进度 p = scrollY / 终点，全部属性都是 p 的纯函数 → 上下滚天然可逆。
-// p=0      完整卡片
-// p>0      卡片换成碎片克隆，沿裂缝分离、旋转，p≥fadeStart 起淡出；
+// 视觉始终由「底板 + 碎片克隆」呈现（真实卡片只保留布局与交互命中），
+// p=0      碎片严丝合缝拼成完整卡片（唯一基础外观，无单独合体样式）
+// p>0      碎片沿裂缝分离、旋转，p≥fadeStart 起淡出；
 //          p=1 时整层隐藏（卡片滚出视野前完全消失）
 const cardRef = ref(null)
 const slotRef = ref(null)
-
-// 液态玻璃卡片：指针位置写入 CSS 变量，驱动 ::before 的镜面高光跟随
-function onCardPointerMove(e) {
-  const el = e.currentTarget
-  if (!el || el.classList.contains('is-shard')) return
-  const r = el.getBoundingClientRect()
-  if (!r.width || !r.height) return
-  el.style.setProperty('--lg-x', `${((e.clientX - r.left) / r.width) * 100}%`)
-  el.style.setProperty('--lg-y', `${((e.clientY - r.top) / r.height) * 100}%`)
-}
-function onCardPointerLeave(e) {
-  const el = e.currentTarget
-  if (!el) return
-  el.style.removeProperty('--lg-x')
-  el.style.removeProperty('--lg-y')
-}
 const ghostRef = ref(null)
 const shatterRef = ref(null)
 
@@ -273,8 +271,12 @@ let shatterP = 0
 let shatterLastT = 0
 let shatterEndPx = 1
 let shatterPhase = -1
+let shatterClockT = 0 // Hero 挂载时刻：克隆体里的持续 CSS 动画按此对齐相位
 let shatterGeos = []
 let shardEls = []
+let srcFades = [] // 真实卡片里的入场元素（克隆体逐帧同步其动画进度）
+let flyDirs = []
+let shatterRect = { left: 0, top: 0, w: 0, h: 0 }
 let cardObserver = null
 let rebuildTimer = 0
 const shatterEnabled =
@@ -308,17 +310,27 @@ function dedupeIds(root, i) {
   })
 }
 
+// 用小数像素测量卡片相对槽位的位置与尺寸：offset* 取整会带来亚像素错位
+function measureCardRect() {
+  const card = cardRef.value
+  const slot = slotRef.value
+  if (!card || !slot) return null
+  const c = card.getBoundingClientRect()
+  const s = slot.getBoundingClientRect()
+  if (!c.width || !c.height) return null
+  return { left: c.left - s.left, top: c.top - s.top, w: c.width, h: c.height }
+}
+
 function buildShatter() {
   const card = cardRef.value
   const slot = slotRef.value
   const layer = shatterRef.value
   const ghost = ghostRef.value
   if (!shatterEnabled || !card || !slot || !layer || !ghost) return
-  const w = card.offsetWidth
-  const h = card.offsetHeight
-  if (!w || !h) return
-  const left = card.offsetLeft
-  const top = card.offsetTop
+  const m = measureCardRect()
+  if (!m) return
+  const { left, top, w, h } = m
+  shatterRect = m
   for (const el of [ghost, layer]) {
     el.style.left = `${left}px`
     el.style.top = `${top}px`
@@ -335,23 +347,39 @@ function buildShatter() {
   // ---- 碎片：每块 = 卡片克隆 + clip-path ----
   layer.textContent = ''
   shatterGeos = buildShards(w, h)
+  // 每块碎片从卡片中心向外飞入的方向（开场碎片拼合用）
+  flyDirs = shatterGeos.map((g) => {
+    let x = g.cx - w / 2
+    let y = g.cy - h / 2
+    const len = Math.hypot(x, y)
+    if (len > 1e-3) return { x: x / len, y: y / len }
+    const dl = Math.hypot(g.dx, g.dy) || 1
+    return { x: g.dx / dl, y: g.dy / dl }
+  })
+  const elapsed = Math.max(0, (performance.now() - shatterClockT) / 1000)
+  layer.style.setProperty('--spin-delay', `-${elapsed.toFixed(3)}s`)
+  srcFades = card.querySelectorAll('.fade-in-up')
   shardEls = shatterGeos.map((g, i) => {
     const wrap = document.createElement('div')
     wrap.className = 'shard'
     wrap.style.transformOrigin = `${g.cx.toFixed(1)}px ${g.cy.toFixed(1)}px`
     const clone = card.cloneNode(true)
     clone.classList.add('is-shard')
+    // 克隆体复制了真实卡片的内联 visibility / opacity（重建时卡片已淡隐），清掉让克隆体正常显示
+    clone.style.removeProperty('visibility')
+    clone.style.removeProperty('opacity')
     clone.style.clipPath = g.clip
     clone.style.webkitClipPath = g.clip
     clone.style.width = `${w}px`
     clone.style.height = `${h}px`
     dedupeIds(clone, i)
-    clone.querySelectorAll('.fade-in-up').forEach((el) => {
-      el.classList.add('is-visible')
-      el.style.animation = 'none'
-      el.style.opacity = '1'
-      el.style.transform = 'none'
-    })
+    // 持续型 CSS 动画（流光/波浪号/底座呼吸与轨道/气泡）用负延迟对齐原卡片相位，重建也不跳相
+    clone
+      .querySelectorAll('.welcome-text, .welcome-tilde, .swing-dock-aura, .swing-dock-field, .swing-dock-orbit')
+      .forEach((el) => {
+        el.style.animationDelay = `-${elapsed.toFixed(3)}s`
+      })
+    clone.querySelector('.swing-capsule')?.style.setProperty('--bubble-delay', `-${elapsed.toFixed(3)}s`)
     wrap.appendChild(clone)
     // 断面高光：只描裂缝边（不含卡片外缘），跟着碎片一起动
     const edges = svgEl('svg', {
@@ -374,27 +402,59 @@ function buildShatter() {
       docks: clone.querySelectorAll('.swing-dock'),
       avatar: clone.querySelector('.avatar'),
       paths: clone.querySelectorAll('.animated-svg path'),
+      fades: clone.querySelectorAll('.fade-in-up'),
       drawn: false,
     }
   })
+  // 视觉统一由碎片层（合并态即完整卡片）呈现：真实卡片仅保留布局与交互命中，不再参与绘制
+  card.style.opacity = '0'
 
   shatterPhase = -1
-  applyShatter(shatterP)
-}
-
-// 换成碎片的瞬间，把真实卡片上还在跑的伪元素动画（虚线光环）定格到碎片上，避免跳变
-function freezePseudo() {
-  const card = cardRef.value
-  const layer = shatterRef.value
-  if (!card || !layer) return
-  const ring = card.querySelector('.avatar-wrapper')
-  if (ring) {
-    const t = getComputedStyle(ring, '::before').transform
-    if (t && t !== 'none') layer.style.setProperty('--spin', t)
+  if (flyActive) {
+    // 飞入期间重建（如滚动条显隐导致尺寸变化）：立刻套用当前飞入帧，避免新克隆体闪一帧完整卡片
+    applyFlyIn(clamp01((performance.now() - flyStartT) / (FLY_DURATION * 1000)))
+  } else {
+    applyShatter(shatterP)
   }
 }
 
-// 碎片可见期间，把真实卡片里的动态内容同步进克隆体（声波画布 / 摆锤 / 书法进度）
+// 碎片开始显示前对齐几何：滚动锁切换会改变滚动条宽度，卡片宽度不变但水平位置会移
+function syncShatterRect() {
+  const m = measureCardRect()
+  if (!m) return
+  if (
+    !shatterGeos.length ||
+    Math.abs(m.w - shatterRect.w) > 0.01 ||
+    Math.abs(m.h - shatterRect.h) > 0.01
+  ) {
+    buildShatter()
+    return
+  }
+  if (Math.abs(m.left - shatterRect.left) > 0.01 || Math.abs(m.top - shatterRect.top) > 0.01) {
+    shatterRect = m
+    for (const el of [ghostRef.value, shatterRef.value]) {
+      if (!el) continue
+      el.style.left = `${m.left}px`
+      el.style.top = `${m.top}px`
+    }
+    const card = cardRef.value
+    if (card) {
+      shatterEndPx = Math.max(
+        1,
+        card.getBoundingClientRect().bottom + window.scrollY - window.innerHeight * 0.15,
+      )
+    }
+  }
+}
+
+function scheduleRebuild() {
+  clearTimeout(rebuildTimer)
+  // 只做几何对齐：位置变化平移层，尺寸变化才重建（避免飞入期间无谓重建）
+  rebuildTimer = window.setTimeout(syncShatterRect, 120)
+}
+
+// 视觉永远由「底板 + 碎片克隆」呈现，逐帧把真实卡片里的动态内容同步进克隆体
+//（声波画布 / 摆锤 / 书法进度 / 入场与主题动画后的终态），p 只控制分离与淡出
 function syncShardContent() {
   const srcCanvas = waveCanvas.value
   const srcHost = swingHost.value
@@ -403,6 +463,11 @@ function syncShardContent() {
   const srcLines = [lineLRef.value, lineRRef.value]
   const srcDocks = [dockLRef.value, dockRRef.value]
   const playing = animationId !== null
+  const fadeStyles = []
+  for (const el of srcFades) {
+    const cs = getComputedStyle(el)
+    fadeStyles.push([cs.opacity, cs.transform])
+  }
   for (const s of shardEls) {
     if (s.ctx && srcCanvas && (playing || s.drawn)) {
       s.ctx.clearRect(0, 0, srcCanvas.width, srcCanvas.height)
@@ -411,6 +476,13 @@ function syncShardContent() {
     }
     if (srcHost && s.host) s.host.className = srcHost.className
     if (srcAvatar && s.avatar) s.avatar.className = srcAvatar.className
+    for (let i = 0; i < s.fades.length; i++) {
+      const st = fadeStyles[i]
+      const b = s.fades[i]
+      if (!st || !b) continue
+      if (b.style.opacity !== st[0]) b.style.opacity = st[0]
+      if (b.style.transform !== st[1]) b.style.transform = st[1]
+    }
     if (srcCap && s.cap) {
       s.cap.className = srcCap.className
       s.cap.style.transform = srcCap.style.transform
@@ -439,6 +511,7 @@ function syncShardContent() {
     for (let i = 0; i < strokePaths.length; i++) {
       const b = s.paths[i]
       if (!b) continue
+      b.style.strokeDasharray = strokePaths[i].el.style.strokeDasharray
       b.style.strokeDashoffset = strokePaths[i].el.style.strokeDashoffset
       b.style.fillOpacity = strokePaths[i].el.style.fillOpacity
     }
@@ -446,21 +519,16 @@ function syncShardContent() {
 }
 
 function applyShatter(p) {
-  const card = cardRef.value
   const layer = shatterRef.value
   const ghost = ghostRef.value
-  if (!shatterEnabled || !card || !layer || !ghost) return
+  if (!shatterEnabled || !layer || !ghost) return
 
-  const broken = p > 0
-  if (broken && shatterPhase !== 1) freezePseudo()
-  shatterPhase = broken ? 1 : 0
+  shatterPhase = p > 0 ? 1 : 0
 
   const sep = separation(p)
   const op = shardOpacity(p)
-  const gone = broken && op <= 0 // p=1：碎片必须完全消失
-  const show = broken && !gone
+  const show = op > 0 // p=1：碎片必须完全消失
 
-  card.style.visibility = broken ? 'hidden' : ''
   layer.style.visibility = show ? 'visible' : 'hidden'
   ghost.style.visibility = show ? 'visible' : 'hidden'
   if (!show) return
@@ -476,13 +544,232 @@ function applyShatter(p) {
   syncShardContent()
 }
 
+// ---------- 入场滚动守卫：动画彻底结束前禁止滚动 ----------
+// 透明全屏 fixed 层拦下滚轮/触摸（pointer-events auto），并拦截滚动键；
+// 通过 hero-intro-start / hero-intro-done 通知 App 同步锁 body 滚动，覆盖 3D 转场与碎片飞入全程
+let heroLockActive = false
+const INTRO_SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Spacebar'])
+
+function onIntroScrollKeydown(e) {
+  if (INTRO_SCROLL_KEYS.has(e.key)) e.preventDefault()
+}
+
+function beginHeroIntroLock() {
+  if (heroLockActive) return
+  heroLockActive = true
+  introGuard.value = true
+  window.addEventListener('keydown', onIntroScrollKeydown, { passive: false })
+  window.dispatchEvent(new Event('hero-intro-start'))
+}
+
+function endHeroIntroLock() {
+  if (!heroLockActive) return
+  heroLockActive = false
+  introGuard.value = false
+  window.removeEventListener('keydown', onIntroScrollKeydown)
+  window.dispatchEvent(new Event('hero-intro-done'))
+}
+// ---------- 入场滚动守卫结束 ----------
+
+// ---------- 开场碎片飞入（与 3D 转场溶解同步） ----------
+// 3s：碎片从飞入首帧起从四周汇合，书法也在同一帧起笔缓慢绘制，
+// 归位完成与碎片合并结束同帧对齐
+const FLY_DURATION = 3.0 // 秒
+let flyActive = false
+let flyStartT = 0
+
+function applyFlyIn(q) {
+  const layer = shatterRef.value
+  const ghost = ghostRef.value
+  if (!layer || !ghost || !shatterGeos.length) return
+  layer.style.visibility = 'visible'
+  ghost.style.visibility = 'visible'
+
+  // 三次缓出：收尾阶段碎片仍持续向中心合拢，合拢末段与书法归位同步收束
+  const ease = 1 - Math.pow(1 - q, 3)
+  const sep = 1 - ease
+  const diag = Math.hypot(window.innerWidth, window.innerHeight)
+  const appears = smoothstep(clamp01(q / 0.22))
+  const edge = smoothstep(clamp01((1 - q) / 0.45))
+  ghost.style.opacity = smoothstep(clamp01((q - 0.35) / 0.65)).toFixed(3)
+  layer.style.setProperty('--edge', edge.toFixed(3))
+
+  shardEls.forEach((s, i) => {
+    const geo = shatterGeos[i]
+    const dir = flyDirs[i] || { x: 0, y: 0 }
+    const dist = diag * (0.55 + (i % 3) * 0.08) * sep
+    const rotStart = geo.rot * 2.2 + (i % 2 === 0 ? 1 : -1) * (22 + i * 7)
+    s.wrap.style.transform = `translate3d(${(dir.x * dist).toFixed(2)}px, ${(dir.y * dist).toFixed(2)}px, 0) rotate(${(rotStart * sep).toFixed(2)}deg)`
+    s.wrap.style.opacity = appears.toFixed(3)
+  })
+  syncShardContent()
+}
+
+function startHeroFlyIn() {
+  if (!shatterEnabled) return
+  const card = cardRef.value
+  const slot = slotRef.value
+  if (!card || !slot) return
+  syncShatterRect()
+  if (!shardEls.length) return
+  shatterP = 0
+  flyActive = true
+  flyStartT = performance.now()
+  beginHeroIntroLock()
+  applyFlyIn(0)
+  // 首次开场：余诺同时起飞（回归流程等已画完时不再重播）
+  if (drawStartT === 0) startCalligraphyFlight(flyStartT)
+}
+
+function finishHeroFlyIn() {
+  flyActive = false
+  shatterRef.value?.style.removeProperty('--edge')
+  const ghost = ghostRef.value
+  if (ghost) ghost.style.opacity = ''
+  applyShatter(0)
+  shatterLastT = performance.now()
+  // 与书法飞行同帧交接：有飞行时由它收尾并释放守卫，否则（回归流程）直接解锁
+  if (flight) updateCalligraphyFlight(performance.now())
+  else endHeroIntroLock()
+}
+// ---------- 开场碎片飞入结束 ----------
+
+// ---------- 开场书法轨迹飞行（余诺从图中位置描边，绘制完毕后平滑归位） ----------
+// 飞入期间真实卡片和碎片克隆都隐藏书法字，由全屏覆盖层代演：
+// 诺在卡片上方偏左、余在卡片右下方（参考图位置）；与碎片出现同帧起笔，
+// 线性匀速缓慢描边（前 70% 描边、后 30% 填充）让绘制过程清晰可见，
+// 随后平滑归位，完成时刻与碎片飞入结束（FLY_DURATION 末帧）同帧对齐
+const FLIGHT_DRAW_SHARE = 0.7 // 飞入时长中用于绘制的比例（其余为归位）
+const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+
+function startCalligraphyFlight(t0) {
+  const overlay = calliOverlayRef.value
+  const yu = yuSvg.value
+  const nuo = nuoSvg.value
+  const slot = slotRef.value
+  if (!overlay || !yu || !nuo || !slot) return
+
+  const slotRect = slot.getBoundingClientRect()
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const margin = 24
+  overlay.textContent = ''
+  // 起点：相对卡片几何摆位（诺在上方偏左、余在右下），并夹在视口内
+  const specs = [
+    { src: nuo, rx: 0.27, ry: -0.36, scale: 1.12, rot: -7 },
+    { src: yu, rx: 0.82, ry: 0.82, scale: 1.16, rot: 6 },
+  ]
+  const items = []
+  specs.forEach((spec, i) => {
+    const rect = spec.src.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const clone = spec.src.cloneNode(true)
+    dedupeIds(clone, `fly${i}`)
+    clone.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;transform-origin:center center;will-change:transform;`
+    overlay.appendChild(clone)
+    const paths = [...clone.querySelectorAll('path')].map((el) => {
+      const len = el.getTotalLength()
+      el.style.strokeDasharray = `${len}`
+      el.style.strokeDashoffset = `${len}`
+      el.style.fillOpacity = '0'
+      return { el, len }
+    })
+    const w = rect.width
+    const h = rect.height
+    const halfW = (w * spec.scale) / 2
+    const halfH = (h * spec.scale) / 2
+    const sx = Math.min(Math.max(slotRect.left + slotRect.width * spec.rx, margin + halfW), Math.max(margin + halfW, vw - margin - halfW))
+    const sy = Math.min(Math.max(slotRect.top + slotRect.height * spec.ry, margin + halfH), Math.max(margin + halfH, vh - margin - halfH))
+    items.push({ el: clone, paths, w, h, sx, sy, ss: spec.scale, sr: spec.rot, src: spec.src })
+    clone.style.transform = `translate3d(${(sx - w / 2).toFixed(2)}px, ${(sy - h / 2).toFixed(2)}px, 0) scale(${spec.scale}) rotate(${spec.rot}deg)`
+  })
+  if (!items.length) return
+
+  // 起笔与碎片出现同帧；绘制占飞入前 70%，剩余时间平滑归位
+  const totalMs = FLY_DURATION * 1000
+  const drawMs = totalMs * FLIGHT_DRAW_SHARE
+  drawStartT = t0
+  introDuration = drawMs
+  flight = {
+    startT: t0,
+    endT: t0 + totalMs,
+    drawMs,
+    items,
+  }
+  heroRef.value?.classList.add('is-calli-flight')
+  shatterRef.value?.classList.add('is-flight')
+}
+
+function updateCalligraphyFlight(now) {
+  const fl = flight
+  if (!fl) return
+
+  const elapsed = Math.max(0, now - fl.startT)
+  // 线性匀速推进：描边和填充过程均匀展开，肉眼能看清每一笔的走势
+  const progress = clamp01(elapsed / fl.drawMs)
+  const drawP = clamp01(progress / FILL_START)
+  const fillP = clamp01((progress - FILL_START) / (1 - FILL_START))
+  const totalMs = fl.endT - fl.startT
+  const returnMs = Math.max(120, totalMs - fl.drawMs)
+  const u = easeInOutCubic(clamp01((elapsed - fl.drawMs) / returnMs))
+
+  for (const it of fl.items) {
+    for (const p of it.paths) {
+      p.el.style.strokeDashoffset = `${p.len * (1 - drawP)}`
+      p.el.style.fillOpacity = `${fillP}`
+    }
+    let cx = it.sx
+    let cy = it.sy
+    if (u > 0) {
+      // 终点每帧重测：卡片标题入场/布局变化期间真实字位会移动，归位必须与真实 svg 重合
+      const r = it.src.getBoundingClientRect()
+      const tx = r.left + r.width / 2
+      const ty = r.top + r.height / 2
+      cx += (tx - cx) * u
+      cy += (ty - cy) * u
+    }
+    const sc = it.ss + (1 - it.ss) * u
+    const rot = it.sr * (1 - u)
+    it.el.style.transform = `translate3d(${(cx - it.w / 2).toFixed(2)}px, ${(cy - it.h / 2).toFixed(2)}px, 0) scale(${sc.toFixed(4)}) rotate(${rot.toFixed(2)}deg)`
+  }
+  // 归位完成与碎片飞入结束同帧对齐：碎片循环先收尾时由 finishHeroFlyIn 回调本函数
+  if (elapsed >= totalMs) {
+    if (flyActive) return
+    finishCalligraphyFlight()
+  }
+}
+
+function finishCalligraphyFlight() {
+  flight = null
+  if (calliOverlayRef.value) calliOverlayRef.value.textContent = ''
+  heroRef.value?.classList.remove('is-calli-flight')
+  shatterRef.value?.classList.remove('is-flight')
+  // 交还真实 svg：把平滑显示进度瞬时对齐到当前滚动状态，避免归位后描边回跳
+  drawStartT = drawStartT || performance.now()
+  displayP = Math.min(1, 1 - clamp01(window.scrollY / (window.innerHeight * SCROLL_RANGE)))
+  lastFrameT = performance.now()
+  updateCalligraphy()
+  if (!flyActive) endHeroIntroLock()
+}
+// ---------- 开场书法轨迹飞行结束 ----------
+
 function shatterLoop() {
   // 先排下一帧再渲染：单帧出错也不会让循环死掉（卡片再也回不来）
   shatterRafId = requestAnimationFrame(shatterLoop)
   const now = performance.now()
+  if (flyActive) {
+    const q = clamp01((now - flyStartT) / (FLY_DURATION * 1000))
+    if (q >= 1) finishHeroFlyIn()
+    else {
+      syncShatterRect()
+      applyFlyIn(q)
+    }
+    return
+  }
   const dt = Math.min(Math.max((now - shatterLastT) / 1000, 0), 0.1)
   shatterLastT = now
-  let target = window.scrollY / shatterEndPx
+  // 极小滚动（触控板/缩放下的亚像素回弹）视作未离开顶部，避免仅因非零 scrollY 切到碎片态
+  let target = window.scrollY < 2 ? 0 : window.scrollY / shatterEndPx
   if (!Number.isFinite(target)) target = 0
   target = clamp01(target)
   if (target >= 1) {
@@ -492,6 +779,7 @@ function shatterLoop() {
     shatterP += (target - shatterP) * (1 - Math.exp(-dt / SHATTER_TAU))
     if (Math.abs(target - shatterP) < 0.0005) shatterP = target
   }
+  if (target > 0 && shatterPhase === 0) syncShatterRect()
   applyShatter(shatterP)
 }
 // ---------- 卡片碎裂结束 ----------
@@ -525,30 +813,32 @@ const checkTheme = () => {
 
 onMounted(() => {
   checkTheme()
+  shatterClockT = performance.now()
   resizeCanvas()
   window.addEventListener('resize', resizeCanvas)
+  window.addEventListener('resize', scheduleRebuild)
 
-  // 卡片碎裂：先建好碎片克隆与红线，再启动滚动循环；卡片尺寸变化时重建
-  buildShatter()
-  shatterLastT = performance.now()
-  shatterRafId = requestAnimationFrame(shatterLoop)
-  if (window.ResizeObserver && cardRef.value) {
-    cardObserver = new ResizeObserver(() => {
-      clearTimeout(rebuildTimer)
-      rebuildTimer = setTimeout(buildShatter, 120)
-    })
-    cardObserver.observe(cardRef.value)
-  }
-
-  // 书法描边：mounted 同步置初始 offset（避免首帧闪现完整字形），再启动绘制循环；
+  // 书法描边：先于碎片克隆初始化，让克隆体拿到相同的 dasharray/dashoffset 初始态；
+  // mounted 同步置初始 offset（避免首帧闪现完整字形），再启动绘制循环；
   // 起笔时刻由 updateCalligraphy 检测遮罩卸载后决定
   initCalligraphyStrokes()
+
+  // 卡片碎裂：先建好碎片克隆与红线；卡片尺寸变化时重建
+  buildShatter()
+  shatterLastT = performance.now()
+  window.addEventListener('hero-fly-in', startHeroFlyIn)
+  if (window.ResizeObserver && cardRef.value) {
+    cardObserver = new ResizeObserver(scheduleRebuild)
+    cardObserver.observe(cardRef.value)
+  }
   calligraphyLoop()
 
   // 音量摆锤：按头像尺寸初始化几何，启动物理循环
   updateSwingGeometry()
   lastSwingT = performance.now()
   swingLoop()
+  // 碎片循环最后注册：每帧在书法与摆锤渲染后再同步克隆体，避免慢一帧
+  shatterRafId = requestAnimationFrame(shatterLoop)
   
   const observer = new IntersectionObserver((entries, obs) => {
     entries.forEach(entry => {
@@ -1032,6 +1322,9 @@ onBeforeUnmount(() => {
   }
   
   window.removeEventListener('resize', resizeCanvas)
+  window.removeEventListener('resize', scheduleRebuild)
+  window.removeEventListener('hero-fly-in', startHeroFlyIn)
+  endHeroIntroLock()
 
   if (themeObserver) {
     themeObserver.disconnect()
@@ -1063,52 +1356,11 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 
-.hero-background {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 1;
-}
-
-.hero-shape {
-  position: absolute;
-  border-radius: 50%;
-  background: var(--gradient-primary);
-  opacity: 0.1;
-}
-
-
-
 .yu, .nuo {
     display: inline-block;
     /* 新轨迹宽高比不同（121:110 / 94:110），按等高排布保证两字大小一致 */
     height: 140px;
     width: auto;
-}
-
-
-.shape-1 {
-  width: 300px;
-  height: 300px;
-  top: -150px;
-  right: -150px;
-}
-
-.shape-2 {
-  width: 200px;
-  height: 200px;
-  bottom: 100px;
-  left: -100px;
-}
-
-.shape-3 {
-  width: 150px;
-  height: 150px;
-  top: 50%;
-  right: 20%;
-  background: var(--gradient-accent);
 }
 
 .fade-in-up {
@@ -1131,11 +1383,6 @@ onBeforeUnmount(() => {
   animation-delay: 0.5s;
 }
 
-/* 数据统计动画 */
-.hero-stats.fade-in-up {
-  animation-delay: 0.7s;
-}
-
 @keyframes fadeInUp {
   to {
     opacity: 1;
@@ -1145,15 +1392,11 @@ onBeforeUnmount(() => {
 
 /* 确保动画只在首次加载时触发 */
 .hero-title,
-.hero-welcome,
-.hero-stats {
+.hero-welcome {
   opacity: 0; /* 初始状态隐藏 */
 }
 
 .hero-content {
-  --lg-x: 26%;
-  --lg-y: 14%;
-
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4rem;
@@ -1167,7 +1410,7 @@ onBeforeUnmount(() => {
   max-width: 860px;
   margin-inline: auto;
 
-  /* Liquid Glass 主玻璃板：透光冷白渐变 + 真实折射边缘 + 背景模糊 + 动态高光 */
+  /* Liquid Glass 主玻璃板：透光冷白渐变 + 真实折射边缘 + 背景模糊 + 静态高光 */
   padding: 3rem 3.5rem;
   border-radius: 36px;
   background:
@@ -1189,24 +1432,6 @@ onBeforeUnmount(() => {
     inset 0 0 28px rgba(255, 255, 255, 0.1),
     0 30px 80px -18px rgba(31, 45, 61, 0.32),
     0 8px 24px rgba(31, 45, 61, 0.1);
-  transition:
-    box-shadow 0.55s ease,
-    border-color 0.4s ease;
-}
-
-/* 动态镜面高光：跟随指针的柔光聚斑 + 左上常驻环境反光 */
-.hero-content::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background:
-    radial-gradient(380px circle at var(--lg-x) var(--lg-y), rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.14) 32%, rgba(255, 255, 255, 0) 64%),
-    radial-gradient(150% 100% at 16% -8%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 56%);
-  opacity: 0.92;
-  transition: opacity 0.45s ease;
 }
 
 /* 玻璃切边高光：1px 渐变亮环（遮罩挖空中间，只留边缘） */
@@ -1231,28 +1456,12 @@ onBeforeUnmount(() => {
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
   opacity: 0.88;
-  transition: opacity 0.45s ease;
 }
 
 .hero-text,
 .hero-visual {
   position: relative;
   z-index: 1;
-}
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .hero-content:not(.is-shard):hover {
-    border-color: rgba(255, 255, 255, 0.72);
-    box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.92),
-      inset 0 -1px 1px rgba(255, 255, 255, 0.3),
-      inset 0 0 32px rgba(255, 255, 255, 0.12),
-      0 38px 96px -20px rgba(31, 45, 61, 0.38),
-      0 12px 28px rgba(31, 45, 61, 0.12);
-  }
-  .hero-content:not(.is-shard):hover::before {
-    opacity: 1;
-  }
 }
 
 .dark .hero-content {
@@ -1273,12 +1482,6 @@ onBeforeUnmount(() => {
     0 10px 26px rgba(0, 0, 0, 0.36);
 }
 
-.dark .hero-content::before {
-  background:
-    radial-gradient(380px circle at var(--lg-x) var(--lg-y), rgba(196, 181, 253, 0.34), rgba(255, 255, 255, 0.08) 32%, rgba(255, 255, 255, 0) 64%),
-    radial-gradient(150% 100% at 16% -8%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 56%);
-}
-
 .dark .hero-content::after {
   background: linear-gradient(
     135deg,
@@ -1288,26 +1491,6 @@ onBeforeUnmount(() => {
     rgba(196, 181, 253, 0.16) 68%,
     rgba(196, 181, 253, 0.46) 100%
   );
-}
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .dark .hero-content:not(.is-shard):hover {
-    border-color: rgba(255, 255, 255, 0.36);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.5),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.12),
-      inset 0 0 34px rgba(167, 139, 250, 0.14),
-      0 40px 100px -20px rgba(0, 0, 0, 0.74),
-      0 12px 30px rgba(0, 0, 0, 0.4);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-content,
-  .hero-content::before,
-  .hero-content::after {
-    transition: none;
-  }
 }
 
 .hero-title {
@@ -1346,6 +1529,36 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 14px;
+}
+
+/* 开场书法飞行覆盖层：固定视口坐标，余诺从图中位置描边后归位到卡片内 */
+.calligraphy-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 飞行期间隐藏真实卡片与碎片克隆里的书法字，由覆盖层代演，避免双影 */
+.hero.is-calli-flight .calligraphy-line svg {
+  visibility: hidden;
+}
+
+.shatter-layer.is-flight :deep(.animated-svg) {
+  visibility: hidden;
+}
+
+/* 入场动画滚动守卫：透明全屏层，落在 3D 转场层（9998）下方覆盖页面，拦截滚轮/触摸滚动键 */
+.intro-scroll-guard {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: transparent;
+  pointer-events: auto;
+  touch-action: none;
+  overscroll-behavior: contain;
+  cursor: default;
 }
 
 /* 欢迎语：衬线编辑排版 + 极细引导线；
@@ -1456,40 +1669,6 @@ onBeforeUnmount(() => {
   }
 }
 
-.hero-stats {
-  display: flex;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-.stat {
-  text-align: center;
-  padding: 0.9rem 1.6rem;
-  border-radius: 1rem;
-  background: var(--bg-card);
-  border: 1px solid var(--glass-border);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: var(--shadow);
-}
-
-.stat-number {
-  display: block;
-  font-size: 1.9rem;
-  font-weight: 800;
-  font-family: var(--font-display);
-  background: var(--gradient-primary);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.stat-label {
-  font-size: 0.82rem;
-  letter-spacing: 0.14em;
-  color: var(--text-secondary);
-}
-
 .hero-visual {
   display: flex;
   justify-content: center;
@@ -1517,6 +1696,8 @@ onBeforeUnmount(() => {
   border: 1.5px dashed var(--primary-color);
   opacity: 0.35;
   animation: art-spin 48s linear infinite;
+  /* 碎片克隆的负延迟由 .shatter-layer 上的 --spin-delay 注入，对齐原卡片旋转相位 */
+  animation-delay: var(--spin-delay, 0s);
   pointer-events: none;
 }
 
@@ -1844,15 +2025,6 @@ onBeforeUnmount(() => {
   transition: box-shadow 0.3s ease, filter 0.3s ease;
 }
 
-.swing-capsule:hover {
-  filter: brightness(1.1);
-  box-shadow:
-    0 8px 30px rgba(0, 180, 216, 0.45),
-    0 2px 8px rgba(0, 60, 90, 0.2),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
-    inset 0 -6px 10px rgba(0, 180, 216, 0.12);
-}
-
 .swing-volume.is-dragging .swing-capsule {
   cursor: grabbing;
   box-shadow:
@@ -1891,6 +2063,7 @@ onBeforeUnmount(() => {
     radial-gradient(circle 1.5px at 68% 64%, rgba(255, 255, 255, 0.75) 98%, transparent) 11px 22px / 22px 44px repeat;
   opacity: calc(var(--vol, 1) * 0.8);
   animation: capsule-bubbles 2.6s linear infinite;
+  animation-delay: var(--bubble-delay, 0s);
 }
 
 @keyframes capsule-bubbles {
@@ -2066,14 +2239,6 @@ onBeforeUnmount(() => {
     0 0 10px rgba(170, 126, 247, 0.35);
 }
 
-.dark .swing-capsule:hover {
-  filter: brightness(1.12);
-  box-shadow:
-    0 8px 30px rgba(89, 28, 135, 0.45),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
-    inset 0 -6px 10px rgba(170, 126, 247, 0.14);
-}
-
 /* 深色模式摆锤样式见上方 .dark .swing-* 规则 */
 
 
@@ -2084,7 +2249,7 @@ onBeforeUnmount(() => {
   width: auto;
 }
 
-/* 书法笔画轮廓（来自 public/assets/余.svg、诺.svg）：细描边勾轮廓，
+/* 书法笔画轮廓（内联路径数据）：细描边勾轮廓，
    描完后 fill-opacity 由透明渐显为实心（初始透明由 CSS 兜底，JS 逐帧驱动） */
 .animated-svg path {
   fill-opacity: 0;
@@ -2146,12 +2311,25 @@ onBeforeUnmount(() => {
   position: relative;
 }
 
-/* 玻璃底板：与主卡片同步的模糊/折射与投影，碎片分离时整体淡出（碎片自身不再各做一次背景模糊） */
+/* 玻璃底板：与主卡片同步的模糊/折射、内外投影与内缘高光，碎片分离时整体淡出（碎片自身不再各做一次背景模糊） */
 .hero-card-slot :deep(.card-ghost) {
   position: absolute;
   z-index: 2;
   border-radius: 36px;
+  /* 带 backdrop-filter 的主卡片背景渐变会被合成两层（折射快照 + 自身背景），
+     碎片层由「底板 + 克隆」两块构成，底板也需携带同一背景才能与主卡片材质一致 */
+  background:
+    radial-gradient(130% 120% at 12% 6%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 36%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.26) 0%,
+      rgba(255, 255, 255, 0.07) 46%,
+      rgba(255, 255, 255, 0.16) 100%
+    );
   box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.85),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.24),
+    inset 0 0 28px rgba(255, 255, 255, 0.1),
     0 30px 80px -18px rgba(31, 45, 61, 0.32),
     0 8px 24px rgba(31, 45, 61, 0.1);
   -webkit-backdrop-filter: blur(18px) saturate(190%);
@@ -2162,7 +2340,18 @@ onBeforeUnmount(() => {
 }
 
 .dark .hero-card-slot :deep(.card-ghost) {
+  background:
+    radial-gradient(130% 120% at 14% 6%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 38%, rgba(255, 255, 255, 0) 64%),
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.13) 0%,
+      rgba(255, 255, 255, 0.03) 46%,
+      rgba(167, 139, 250, 0.09) 100%
+    );
   box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 30px rgba(167, 139, 250, 0.09),
     0 32px 84px -18px rgba(0, 0, 0, 0.68),
     0 10px 26px rgba(0, 0, 0, 0.36);
 }
@@ -2228,20 +2417,11 @@ onBeforeUnmount(() => {
   box-shadow: none;
 }
 
-/* 克隆体不重跑入场与循环动画：入场定格终态，光环取真实卡片换片瞬间的值 */
+/* 克隆体不重跑入场动画，逐帧由 syncShardContent 同步真实卡片的实时进度（此处为兜底终态） */
 .hero-card-slot :deep(.hero-content.is-shard .fade-in-up) {
   animation: none;
   opacity: 1;
   transform: none;
-}
-
-.hero-card-slot :deep(.hero-content.is-shard .avatar-wrapper::before) {
-  animation: none;
-  transform: var(--spin, none);
-}
-
-.hero-card-slot :deep(.hero-content.is-shard .wave-canvas) {
-  filter: none;
 }
 
 @media (max-width: 968px) {
@@ -2276,17 +2456,6 @@ onBeforeUnmount(() => {
     height: 250px;
   }
 
-  .shape-1 {
-    width: 200px;
-    height: 200px;
-    right: -50px;
-  }
-  
-  .shape-2 {
-    width: 150px;
-    height: 150px;
-  }
-  
   .wave-canvas {
     width: 400px;
     height: 400px;
@@ -2309,10 +2478,6 @@ onBeforeUnmount(() => {
     width: 1.4rem;
   }
 
-  .hero-stats {
-    justify-content: center;
-  }
-  
   .hero-title {
     font-size: 2rem;
   }
@@ -2334,21 +2499,7 @@ onBeforeUnmount(() => {
     -webkit-backdrop-filter: blur(12px) saturate(160%);
     backdrop-filter: blur(12px) saturate(160%);
   }
-  
-  .hero-stats {
-    gap: 1.5rem;
-  }
-  
-  .stat-number {
-    font-size: 1.5rem;
-  }
 
-  .shape-1,
-  .shape-2,
-  .shape-3 {
-    display: none;
-  }
-  
   .wave-canvas {
     width: 300px;
     height: 300px;
@@ -2363,16 +2514,7 @@ onBeforeUnmount(() => {
   .yu, .nuo {
     height: 80px;
   }
-  
-  .hero-stats {
-    flex-wrap: wrap;
-    gap: 1rem;
-  }
-  
-  .stat {
-    min-width: 80px;
-  }
-  
+
   .avatar {
     width: 200px;
     height: 200px;
