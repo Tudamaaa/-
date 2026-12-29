@@ -1,6 +1,5 @@
 <template>
-  <div class="blog" :class="{ 'dark': isDark }">
-    <Header :isDark="isDark" @toggle-theme="toggleTheme" />
+  <div class="blog">
     <main>
       <!-- ==================== 头部 Hero ==================== -->
       <section class="blog-hero">
@@ -45,8 +44,9 @@
             <button
               v-for="category in ['全部', ...uniqueCategories]"
               :key="category"
-              class="cat-btn"
+              class="cat-btn" data-gleam
               :class="{ active: selectedCategory === category }"
+              :aria-pressed="selectedCategory === category"
               @click="selectedCategory = category"
             >
               {{ category }}
@@ -62,7 +62,7 @@
             <article
               v-for="(post, index) in filteredPosts"
               :key="post.id"
-              class="post-card"
+              class="post-card" data-gleam
               :class="toneFor(post.category)"
               data-aos="fade-up"
               data-aos-duration="650"
@@ -104,23 +104,16 @@
         </div>
       </section>
     </main>
-    <Footer />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, inject } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import Header from '../components/Header.vue'
-import Footer from '../components/Footer.vue'
 import { useBlogPosts } from '../composables/useBlogPosts'
 
 const router = useRouter()
-const selectedCategory = ref('全部')
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { isDark, toggleTheme } = inject<any>('theme')
-const { blogPosts, uniqueCategories, filterByCategory } = useBlogPosts()
+const { selectedCategory, blogPosts, uniqueCategories, filterByCategory } = useBlogPosts()
 
 const filteredPosts = computed(() => filterByCategory(selectedCategory.value))
 
@@ -614,18 +607,63 @@ const toneFor = (category: string) => CATEGORY_TONES[category] || 'tone-teal'
 /* ---------------- 响应式 ---------------- */
 @media (max-width: 768px) {
   .blog {
-    min-height: 100svh;
-    min-height: 100dvh;
+    min-height: var(--mobile-height);
   }
 
-  .blog-hero { padding: 7.5rem 0 3.5rem; }
+  .blog-hero { padding: 1.25rem 0 1rem; }
+
+  .hero-eyebrow {
+    font-size: 0.78rem;
+    letter-spacing: 0.32em;
+    text-indent: 0.32em;
+    margin-bottom: 0.9rem;
+  }
+
+  .hero-title {
+    font-size: 2.6rem;
+    letter-spacing: 0.22em;
+    text-indent: 0.22em;
+    margin-bottom: 1rem;
+  }
+
+  .hero-subtitle {
+    font-size: 0.95rem;
+    margin-bottom: 1.8rem;
+  }
 
   .hero-stats { gap: 1.2rem; padding: 0.7rem 1.5rem; }
   .stat-num { font-size: 1.35rem; }
 
+  /* 分类改为单行横向滑动，避免按钮换行挤出两行 */
+  .blog-cats { padding: 0.8rem 0 0.4rem; }
+
+  .cat-scroller {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    overflow-x: auto;
+    padding: .4rem .25rem .7rem;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .cat-scroller::-webkit-scrollbar { display: none; }
+
+  .cat-btn {
+    flex: 0 0 auto;
+    padding: 0.5rem 1.05rem;
+    font-size: 0.84rem;
+  }
+
+  .cat-btn.active, .cat-btn:hover, .post-card:hover { transform: none; }
+  .post-card { border-radius: 28px; padding: 1.35rem; }
+  .card-topline { display: none; }
+  .card-footer { padding-top: 0; border-top: none; }
+  .blog-list { padding: 1rem 0; }
+
   .blog-grid {
     grid-template-columns: 1fr;
-    gap: 1.4rem;
+    gap: 1rem;
   }
 
   .star { display: none; }

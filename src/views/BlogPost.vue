@@ -1,6 +1,5 @@
 <template>
-  <div class="blog-post" :class="{ 'dark': isDark }">
-    <Header :isDark="isDark" @toggle-theme="toggleTheme" />
+  <div class="blog-post">
     <main>
       <!-- ==================== 文章头部 ==================== -->
       <section v-if="currentPost" class="post-hero" :class="toneFor(currentPost.category)">
@@ -133,7 +132,6 @@
         </div>
       </section>
     </main>
-    <Footer />
 
     <!-- 返回顶部 -->
     <transition name="totop">
@@ -148,17 +146,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, inject, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { Clock3 } from 'lucide-vue-next'
-import Header from '../components/Header.vue'
-import Footer from '../components/Footer.vue'
 import { useBlogPosts } from '../composables/useBlogPosts'
 
 const route = useRoute()
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { isDark, toggleTheme } = inject<any>('theme')
 const { getPostById, getPrevPost, getNextPost } = useBlogPosts()
 
 const currentPostId = computed(() => Number(route.params.id))
@@ -446,6 +440,8 @@ onUnmounted(() => {
 }
 
 .post-article {
+  min-width: 0;
+  max-width: 100%;
   padding: 2.6rem clamp(1.4rem, 3.5vw, 3rem);
   border-radius: 1.25rem;
 }
@@ -874,8 +870,9 @@ onUnmounted(() => {
 
 /* ---------------- 响应式 ---------------- */
 @media (max-width: 1024px) {
+  /* minmax(0,1fr)：避免正文里的表格/长代码把网格项撑到远超视口 */
   .post-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .post-toc {
@@ -885,20 +882,75 @@ onUnmounted(() => {
 
 @media (max-width: 768px) {
   .blog-post {
-    min-height: 100svh;
-    min-height: 100dvh;
+    min-height: var(--mobile-height);
   }
 
-  .post-hero { padding: 7rem 0 3.2rem; }
+  .post-hero { padding: 0.75rem 0 1.5rem; }
 
-  .hero-title { font-size: 1.75rem; }
+  .back-link {
+    margin-bottom: 1.4rem;
+    font-size: 0.86rem;
+  }
 
-  .post-article { padding: 1.7rem 1.25rem; }
+  .hero-meta {
+    gap: 0.55rem 0.75rem;
+    margin-bottom: 0.9rem;
+    font-size: 0.8rem;
+  }
+
+  .hero-title {
+    font-size: 1.62rem;
+    line-height: 1.35;
+    margin-bottom: 1.3rem;
+  }
+
+  .author-avatar { width: 44px; height: 44px; }
+  .author-name { font-size: 0.95rem; }
+
+  .to-top { bottom: var(--mobile-bottom); right: 1rem; }
+  .post-body-wrap { padding: 1rem 0; }
+
+  .post-article {
+    padding: 1.4rem 1.1rem;
+    border-radius: 1.1rem;
+  }
+
+  .post-content {
+    font-size: 0.96rem;
+    line-height: 1.9;
+  }
+
+  .post-content :deep(h2) {
+    font-size: 1.32rem;
+    margin: 2rem 0 1rem;
+  }
+
+  .post-content :deep(h3) {
+    font-size: 1.1rem;
+    margin: 1.6rem 0 0.8rem;
+  }
+
+  .post-content :deep(pre) {
+    margin: 1.3rem 0;
+    padding: 2.4rem 1rem 1.1rem;
+    border-radius: 0.8rem;
+  }
+
+  .post-content :deep(code) { font-size: 0.8rem; }
+
+  .post-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
 
   .post-nav {
     grid-template-columns: 1fr;
-    gap: 1rem;
+    gap: 0.9rem;
+    margin-top: 2rem;
   }
+
+  .nav-item a { padding: 1rem 1.05rem; }
 
   .star { display: none; }
 }

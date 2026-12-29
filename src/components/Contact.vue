@@ -1,10 +1,12 @@
 <template>
   <section id="contact" class="contact">
     <div class="container">
+      <!-- 移动端横排标题（桌面端由左侧液体竖排 CONTACT 承担） -->
+      <h1 v-if="isMobile" class="mobile-contact-title">联系我</h1>
       <div class="contact-stage">
         <!-- 竖排大标题放到卡片左侧：CON 一列，TACT 从 N 的右下方接下去，连成一条 CONTACT 阶梯。
              字形本身由实时液体着色器填充，直接浮在页面背景上 -->
-        <h2 class="side-title" aria-label="CONTACT">
+        <h2 v-if="!isMobile" class="side-title" aria-label="CONTACT">
           <span class="title-card" aria-hidden="true">
             <span class="title-liquid" :style="{ '--title-liquid-mask': titleLiquidMask }">
               <canvas ref="titleLiquidRef" class="title-liquid-canvas"></canvas>
@@ -17,7 +19,7 @@
         <!-- 圆钮表单卡：四个字段默认是圆形按钮，点击后延展成输入框 -->
         <form
           ref="cardRef"
-          class="contact-card"
+          class="contact-card" data-gleam
           :class="{ warping }"
           novalidate
           @submit.prevent="onFormSubmit"
@@ -166,6 +168,9 @@ import {
 import { Liquid } from '@/utils/liquid'
 import { Shockwave } from '@/utils/shockwave'
 
+import { mobileQuery } from '@/composables/useDevice'
+
+const isMobile = mobileQuery.matches
 // 液态玻璃按钮库有 190 kB（gzip 70 kB）且只服务页面最底部的一个按钮，
 // 所以按需加载：组件与它的样式表一起拆成独立 chunk，不进首屏关键路径。
 const GlassActionButton = defineAsyncComponent(async () => {
@@ -327,7 +332,7 @@ const setLevel = (key: FieldKey | null) => {
     // 消息栏展开时行高会增高，液面目标需加上增高量（行高过渡中即开始移动，曲线一致）
     if (key === 'message') {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
-      const delta = window.matchMedia('(max-width: 768px)').matches ? 4.9 : 5.2
+      const delta = 5.2
       level += delta * rem
     }
   }
@@ -1270,53 +1275,62 @@ const submitAction = async () => {
   display: block;
 }
 
+/* 深色模式：标题液体改为紫粉渐变（顶部浅粉高光 → 中段紫粉 → 底部深紫） */
+.dark .side-title {
+  --liquid-light: #ffd1e8;
+  --liquid-main: #d873e6;
+  --liquid-dark: #5e1f8f;
+}
+
 /* ============ 响应式 ============ */
 @media (max-width: 768px) {
   .contact {
-    padding: 3.5rem 0;
+    padding: 1.25rem 0;
+  }
+
+  .mobile-contact-title {
+    text-align: center;
+    margin-bottom: 1.5rem;
+    font-size: 2rem;
+    letter-spacing: .12em;
+    color: var(--text-primary);
+  }
+
+  .contact-stage {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    max-width: 30rem;
   }
 
   .contact-card {
-    gap: 0.7rem;
+    gap: 0.55rem;
+    padding: 1.35rem 1.05rem 1.3rem;
+    border-radius: 26px;
+    background: var(--lens-fill);
+    border-color: var(--lens-edge);
+    box-shadow: var(--lens-shadow);
   }
 
-  .field-row {
-    height: 5.1rem;
+  .contact-card::before {
+    -webkit-backdrop-filter: var(--lens-blur);
+    backdrop-filter: var(--lens-blur);
+    backdrop-filter: blur(10px) saturate(165%) url(#lg-refract-card);
   }
 
-  .field-row.row-open-msg {
-    height: 10rem;
+  .card-caption {
+    margin-bottom: 0.35rem;
+    font-size: 1.02rem;
+    letter-spacing: 0.05em;
   }
 
-  .morph {
-    width: 4.6rem;
-    height: 4.6rem;
-  }
-
-  .morph.open {
-    height: 3.9rem;
-    margin-top: 1.05rem;
-  }
-
-  .morph.is-message.open {
-    height: 8.4rem;
-    border-radius: 1.4rem;
-  }
-
-  .morph-label {
-    font-size: 1.05rem;
-  }
-
-  .morph.open .morph-label {
-    top: -0.92rem;
-  }
-
+  /* 字段保留桌面端的圆形按钮形态，点击后延展为输入框 */
   .morph-input {
     font-size: 16px; /* 防 iOS 聚焦缩放 */
   }
 
-  .side-title {
-    --title-fs: 1.85rem;
+  .btn-slot {
+    margin-top: 0.2rem;
   }
 }
 

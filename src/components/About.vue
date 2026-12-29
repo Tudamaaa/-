@@ -6,7 +6,10 @@
       <div class="header" :ref="(el) => setHeaderRef(el, 2)">About</div>
       <div class="header" :ref="(el) => setHeaderRef(el, 3)">About</div>
     </div>
-    <div class="container">
+    <div class="container" :tabindex="isMobile ? 0 : undefined"
+      :aria-label="isMobile ? '关于我，使用方向键换牌' : undefined"
+      :role="isMobile ? 'group' : undefined"
+      @keydown.left="cycleWithKey(-1)" @keydown.right="cycleWithKey(1)">
       <div
         v-for="(card, index) in cards"
         :key="index"
@@ -16,8 +19,9 @@
         @mouseenter="handleCardHover(index)"
         @mouseleave="handleCardLeave(index)"
         @click="drawCard(index)"
+        @pointerdown="onCardPointerDown($event, index)"
       >
-        <div class="card-face card-front">
+        <div v-if="!isMobile" class="card-face card-front">
           <span
             class="suit-corner suit-corner--front"
             :class="card.suitRed ? 'suit-corner--red' : 'suit-corner--black'"
@@ -30,7 +34,7 @@
             </div>
           </div>
         </div>
-        <div class="card-face card-back">
+        <div class="card-face card-back" data-gleam>
           <span
             class="suit-corner suit-corner--back"
             :class="card.suitRed ? 'suit-corner--red' : 'suit-corner--black'"
@@ -48,6 +52,7 @@
         </div>
       </div>
       <div
+        v-if="!isMobile"
         class="poker_top"
         :class="`poker5`"
         @click="handleTopClick"
@@ -64,6 +69,7 @@
           </div>
         </div>
       </div>
+
     </div>
 
     <!-- 抽牌遮罩：落牌后压暗背景，点任意处（含飞行中的牌本身）原路放回 -->
@@ -77,8 +83,11 @@ import gsap from 'gsap'
 import { MotionPathPlugin } from 'gsap/MotionPathPlugin'
 import { useScrollLock } from '../composables/useScrollLock'
 
+import { mobileQuery } from '@/composables/useDevice'
+
 gsap.registerPlugin(MotionPathPlugin)
 
+const isMobile = mobileQuery.matches
 const { lock: lockScroll, unlock: unlockScroll } = useScrollLock()
 
 const pokerRefs = ref([])
@@ -86,6 +95,7 @@ const pokerEles = ref([])
 const imgIndex = ref(0)
 const headerRefs = ref([])
 const faultPlayer = ref(null)
+let faultTimer
 
 const setHeaderRef = (el, index) => {
   if (el) {
@@ -182,7 +192,151 @@ const deckAngleOf = (el, fallbackIndex) => {
   return m ? parseFloat(m[1]) : 0
 }
 
+const STACK_TOTAL = cards.value.length
+let cycling = false
+function cycleWithKey(direction) {
+  if (!isMobile) return
+  const top = pokerEles.value.find(el => el.nums === STACK_TOTAL - 1)
+  if (top && !dragState && !cycling) flyCardToBottom(top, direction, 0)
+}
+// 下边缘不动，只让背后的牌向两侧交错展开。用倾斜代替旋转，两个底角也能对齐。
+const mobileStackTransform = (nums) => {
+  const depth = STACK_TOTAL - 1 - nums
+  const angle = Math.ceil(depth / 2) * (depth % 2 ? 2.25 : -2.25)
+  return `translateX(-50%) skewX(${angle}deg)`
+}
+
+const placeMobileCard = (el, animate) => {
+  const top = el.nums === STACK_TOTAL - 1
+  el.setAttribute('aria-hidden', String(!top))
+  el.style.transition = animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)'
+    : 'none'
+  el.style.transform = mobileStackTransform(el.nums)
+  el.style.zIndex = String(el.nums)
+}
+
+let dragState = null
+
+const cleanupDragListeners = () => {
+  window.removeEventListener('pointermove', onCardPointerMove)
+  window.removeEventListener('pointerup', onCardPointerUp)
+  window.removeEventListener('pointercancel', onCardPointerCancel)
+}
+
+const onCardPointerDown = (e, index) => {
+  if (!isMobile || dragState || cycling) return
+  const els = pokerEles.value
+  const el = els[index]
+  if (!el || el.nums === undefined) return
+  // 只有最上层那张牌可以被拖走
+  const top = Math.max(...els.map((x) => (x && x.nums !== undefined ? x.nums : -1)))
+  if (el.nums !== top) return
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  dragState = {
+    el,
+    pointerId: e.pointerId,
+    startX: e.clientX,
+    startY: e.clientY,
+    dx: 0,
+    dy: 0,
+    startTime: performance.now(),
+  }
+  el.style.transition = 'none'
+  el.style.zIndex = '999'
+  el.classList.add('is-dragging')
+  window.addEventListener('pointermove', onCardPointerMove, { passive: false })
+  window.addEventListener('pointerup', onCardPointerUp)
+  window.addEventListener('pointercancel', onCardPointerCancel)
+}
+
+const onCardPointerMove = (e) => {
+  if (!dragState || e.pointerId !== dragState.pointerId) return
+  const dx = e.clientX - dragState.startX
+  const dy = e.clientY - dragState.startY
+  dragState.dx = dx
+  dragState.dy = dy
+  if (Math.abs(dy) > Math.abs(dx)) return
+  const rot = clamp(dx * 0.035, -14, 14) + clamp(dy * 0.012, -4, 4)
+  dragState.el.style.transform =
+    `translate(-50%, ${dy}px) translateX(${dx}px) rotate(${rot}deg) scale(1.03)`
+  if (e.cancelable) e.preventDefault()
+}
+
+// 牌飞出去后：当前牌沉到堆底（nums = 0），其余牌整体上移一层
+const cycleTopCardToBottom = (el) => {
+  pokerEles.value.forEach((other) => {
+    if (!other || other === el || other.nums === undefined) return
+    if (other.nums < STACK_TOTAL - 1) {
+      other.nums += 1
+      placeMobileCard(other, true)
+    }
+  })
+  el.nums = 0
+  placeMobileCard(el, false)
+  el.classList.remove('is-dragging')
+}
+
+const flyCardToBottom = (el, dx, dy) => {
+  cycling = true
+  const dist = Math.hypot(dx, dy) || 1
+  const ux = dx / dist
+  const uy = dy / dist
+  // 沿拖动方向继续滑出足够远，离开视口
+  const reach = Math.max(window.innerWidth, window.innerHeight) * 0.55 + 120
+  const endX = dx + ux * reach
+  const endY = dy + uy * reach
+  const rot = clamp(endX * 0.03, -32, 32)
+  const from = el.style.transform
+  const to = `translate(-50%, ${endY}px) translateX(${endX}px) rotate(${rot}deg) scale(0.98)`
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const finish = () => {
+    cycling = false
+    cycleTopCardToBottom(el)
+  }
+  if (typeof el.animate === 'function' && !reduced) {
+    const anim = el.animate([{ transform: from }, { transform: to }], {
+      duration: 280,
+      easing: 'cubic-bezier(0.3, 0.7, 0.4, 1)',
+      fill: 'forwards',
+    })
+    anim.onfinish = () => {
+      anim.cancel()
+      finish()
+    }
+  } else {
+    finish()
+  }
+}
+
+const onCardPointerUp = (e) => {
+  if (!dragState || e.pointerId !== dragState.pointerId) return
+  const { el, dx, dy, startTime } = dragState
+  cleanupDragListeners()
+  dragState = null
+  const dist = Math.hypot(dx, dy)
+  const dt = Math.max(1, performance.now() - startTime)
+  const velocity = dist / dt
+  const shouldCycle = Math.abs(dx) > 64 || (Math.abs(dx) > 24 && velocity > 0.45)
+  if (shouldCycle) {
+    flyCardToBottom(el, dx, dy)
+  } else {
+    el.classList.remove('is-dragging')
+    placeMobileCard(el, true)
+  }
+}
+
+const onCardPointerCancel = (e) => {
+  if (!dragState || e.pointerId !== dragState.pointerId) return
+  const el = dragState.el
+  cleanupDragListeners()
+  dragState = null
+  el.classList.remove('is-dragging')
+  placeMobileCard(el, true)
+}
+
 const drawCard = (index) => {
+  if (isMobile) return
   if (flightTl) return
   const original = pokerEles.value[index]
   if (!original) return
@@ -486,7 +640,8 @@ const init = () => {
   
   pokerEles.value.forEach((obj, index) => {
     obj.nums = index
-    if (!obj.style.zIndex) obj.style.zIndex = index
+    if (isMobile) placeMobileCard(obj, false)
+    else if (!obj.style.zIndex) obj.style.zIndex = index
   })
   
   imgIndex.value = 5
@@ -515,6 +670,7 @@ const move = () => {
 }
 
 const handleCardHover = (index) => {
+  if (isMobile) return
   // 鼠标移入：沿卡片自身朝向抽出一小段距离
   const el = pokerEles.value[index]
   if (el) {
@@ -525,6 +681,7 @@ const handleCardHover = (index) => {
 }
 
 const handleCardLeave = (index) => {
+  if (isMobile) return
   // 鼠标移出：卡片滑回原位
   const el = pokerEles.value[index]
   if (el && el.nums !== undefined) {
@@ -534,6 +691,7 @@ const handleCardLeave = (index) => {
 }
 
 const handleTopClick = () => {
+  if (isMobile) return
   move()
 }
 
@@ -555,7 +713,8 @@ const triggerFault = () => {
     clearInterval(faultPlayer.value)
   }
   
-  setTimeout(() => {
+  clearTimeout(faultTimer)
+  faultTimer = setTimeout(() => {
     if (faultPlayer.value) {
       clearInterval(faultPlayer.value)
     }
@@ -591,6 +750,13 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('cluster-reset', onClusterReset)
+  clearInterval(faultPlayer.value)
+  clearTimeout(faultTimer)
+  if (dragState) {
+    cleanupDragListeners()
+    dragState.el.classList.remove('is-dragging')
+    dragState = null
+  }
   cleanupFlight()
 })
 </script>
@@ -739,7 +905,8 @@ onBeforeUnmount(() => {
 
 .container {
   position: relative;
-  width: 45rem;
+  /* 窄桌面给两侧旋转后的牌角预留空间。 */
+  width: min(45rem, 83vw);
   height: 25rem;
   margin-top: 10rem;
 }
@@ -747,7 +914,7 @@ onBeforeUnmount(() => {
 .poker,
 .poker_top {
   position: absolute;
-  width: 20rem;
+  width: min(20rem, 36vw);
   height: 26rem;
   box-shadow: -5px -7px 5px rgba(130, 130, 130, 0.5);
   border-radius: 1.5rem;
@@ -1107,106 +1274,161 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 768px) {
-  /* 移动端地址栏收起/展开时避免高度跳动 */
+  /* 横向滑走前景牌，剩下的牌以底边为轴展开。 */
   .about {
-    min-height: 100svh;
-    min-height: 100dvh;
+    min-height: auto;
+    padding: 1rem 0 0;
+    justify-content: flex-start;
+  }
+
+  .header-container {
+    margin-top: 0;
+    height: 2.6rem;
+    margin-bottom: 0.9rem;
   }
 
   .header {
-    font-size: 2.5rem;
+    font-size: 2.15rem;
+    font-weight: 500;
+    letter-spacing: 0.32rem;
+    margin-bottom: 0;
   }
-  
+
   .container {
-    width: 90vw;
-    height: 50vw;
+    --stack-card-w: min(80vw, 330px);
+    --stack-card-h: clamp(386px, 104vw, 440px);
+    width: 100%;
+    height: var(--stack-card-h);
+    margin-top: 0.5rem;
   }
-  
-  .poker,
-  .poker_top {
-    width: 40vw;
-    height: 52vw;
+
+  .poker {
+    left: 50%;
+    top: 0;
+    width: var(--stack-card-w);
+    height: var(--stack-card-h);
+    margin: 0;
+    transform-origin: bottom center;
+    transform-style: flat;
+    border-radius: 22px;
+    background: transparent;
+    box-shadow: none;
+    transition: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    will-change: transform;
   }
-  
-  .poker .vertical-text span {
-    font-size: 15vw;
+
+  /* 横滑换牌，纵向保留页面滚动和长文阅读。 */
+  .poker, .poker * { touch-action: pan-y pinch-zoom; }
+
+  .poker.is-dragging {
+    cursor: grabbing;
   }
+
+  .poker:hover {
+    filter: none;
+    box-shadow: none;
+  }
+
+  .poker .card-back {
+    transform: none;
+    padding: 1.35rem 1.3rem 1.2rem;
+    border-radius: inherit;
+    border: 1px solid var(--lens-edge);
+    background: var(--lens-fill);
+    box-shadow: var(--lens-shadow);
+    -webkit-backdrop-filter: var(--lens-blur);
+    backdrop-filter: var(--lens-blur);
+    backdrop-filter: blur(10px) saturate(165%) url(#lg-refract-card);
+  }
+
+  /* 后四张只画折光边和浅色底，不叠加模糊，也不让字迹穿过前景牌。 */
+  .poker[aria-hidden="true"] .card-back {
+    background: linear-gradient(130deg, var(--lens-edge), transparent 28%),
+      color-mix(in srgb, var(--lens-accent) 32%, transparent);
+    box-shadow: var(--lens-rim), 0 5px 12px #121b3c0d;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    pointer-events: none;
+  }
+  .poker[aria-hidden="true"] .card-back > * { visibility: hidden; }
 
   .suit-corner {
-    top: 2.1vw;
-    font-size: 3.3vw;
-  }
-
-  .suit-corner--front {
-    left: 2.4vw;
+    top: 1.05rem;
+    font-size: 1.45rem;
   }
 
   .suit-corner--back {
-    right: 2.4vw;
-  }
-
-  .mount {
-    gap: 0.8rem;
-    padding: 0 0.6rem;
-  }
-
-  .strip {
-    height: 66%;
-  }
-
-  .strip-left {
-    transform: translateY(-1rem);
-  }
-
-  .strip-right {
-    transform: translateY(1rem);
-  }
-
-  /* 小屏时缩小印章，保证两条幅并排放得下 */
-  .seal {
-    width: 2.2rem;
-    height: 2.2rem;
-  }
-
-  /* 小屏牌面宽 40vw：牌背文字按牌宽等比缩放
-    （桌面 rem 值以 20rem 牌宽标定，比例一一对应：1rem ≈ 2vw） */
-  .card-back {
-    padding: 2.6vw 2.7vw 2.3vw;
+    right: 1.1rem;
   }
 
   .back-title {
-    font-size: 4.8vw;
-    margin-bottom: 0.3vw;
+    font-size: 1.75rem;
+    margin-bottom: 0.2rem;
+    letter-spacing: 0.18em;
+    text-indent: 0.18em;
   }
 
   .back-desc {
-    font-size: 1.8vw;
-    margin-bottom: 1vw;
+    font-size: 0.82rem;
+    line-height: 1.6;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.6rem;
   }
 
   .back-tags {
-    gap: 0.64vw;
-    margin-bottom: 1.2vw;
+    gap: 0.35rem;
+    margin-bottom: 0.7rem;
   }
 
   .back-tag {
-    font-size: 1.32vw;
-    padding: 0.4vw 1.24vw;
+    font-size: 0.68rem;
+    padding: 0.22rem 0.65rem;
   }
 
   .back-divider {
-    width: 78%;
-    margin-bottom: 1.1vw;
+    width: 100%;
+    margin-bottom: 0.75rem;
   }
 
   .back-divider::after {
-    width: 1vw;
-    height: 1vw;
+    width: 5px;
+    height: 5px;
   }
 
   .back-details {
-    font-size: 1.78vw;
-    line-height: 1.78;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 0.1rem;
+    color: var(--text-primary);
+    font-size: clamp(0.82rem, 3.8vw, 0.96rem);
+    line-height: 1.72;
+    text-align: justify;
+  }
+
+  .back-details::first-letter {
+    font-size: 2.2em;
+  }
+
+}
+
+/* 超窄屏（≤350px）：牌面更窄，收紧字号与行距，保证长牌文不溢出 */
+@media (max-width: 350px) {
+  .back-title {
+    font-size: 1.6rem;
+  }
+
+  .back-desc {
+    font-size: 0.78rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .back-details {
+    font-size: 0.72rem;
+    line-height: 1.62;
   }
 }
 </style>
